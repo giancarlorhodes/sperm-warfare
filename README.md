@@ -5,7 +5,7 @@ science-inspired mechanics and a dark, cinematic, bioluminescent visual aestheti
 
 Two armies race to a single egg. Redirect swarms, hold chokepoints and escort racers around the flank.
 
-**Status:** Milestone 1, Phase 1A (project foundation). Not yet playable.
+**Status:** Milestone 1, Phase 1B.1 (world and arena on screen; units are static placeholders). Not yet playable.
 
 Population targets (to be validated by benchmarks): 1,000 units per army (prototype),
 10,000 (beta), 100,000 (stretch).

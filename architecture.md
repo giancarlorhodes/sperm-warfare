@@ -1,6 +1,6 @@
 # Sperm Warfare | Battle sandbox architecture
 
-**Status** Approved v0.2 · Single-player desktop browser · Mouse and keyboard
+**Status** Approved v0.3 (Phase 1B decisions) · Single-player desktop browser · Mouse and keyboard
 
 Sperm Warfare is a browser-based real-time strategy game featuring massive autonomous microscopic armies, science-inspired mechanics and a dark, cinematic, bioluminescent visual aesthetic.
 
@@ -20,7 +20,16 @@ These are performance targets, not measured results. Each must be validated by b
 
 **Arena.** A 4000 × 2400 world-unit landscape arena. Both armies enter from the lower portion: **Blue (cyan) from the lower left**, **Red (amber) from the lower right**. One luminous egg sits near the **upper centre**. Both armies compete for the same destination.
 
-A central organic obstacle splits each army's route into a **short, narrow channel** and a **longer, wider flank**. The layout is mirrored left-to-right about the vertical centre line, so each team's channel and flank are exact mirror copies and neither team has an inherent starting advantage. A player can hold the channel with blockers while escorting racers around the flank. The AI uses the same orders and movement limits.
+A central organic obstacle made of two lobes gives each army two routes to the egg (approved in Phase 1B):
+
+- **A short, narrow central channel** between the lobes. Both armies share and contest it.
+- **A long, wide flank** around the outside of the army's own lobe. Each army has its own.
+
+The channel is shorter than the flank for both teams from every part of the spawn area. A test checks this on the actual route polylines (channel ≤ 0.9 × flank).
+
+**Mirror by construction.** Only the Blue (left) half of the arena is configured (`src/config/arena.ts`). The simulation derives Red's obstacle circles, lanes and spawn area by mirroring x → width − x. Red unit `n + i` is the exact mirror image of Blue unit `i`, with the same traits and a mirrored position and heading. Fairness therefore comes from the code, not from hand-tuned coordinates.
+
+**Collision geometry.** Each lobe is a union of circles. The renderer draws the same circles, so the visible obstacle matches collision exactly. Filler circles close any enclosed gaps between circles, and a flood-fill test makes sure there are no unreachable pockets that collision push-out could trap a unit in. A player can hold the channel with blockers while escorting racers around the flank. The AI uses the same orders and movement limits.
 
 **Victory.** Only a living Racer touching the egg can win. Resolve simultaneous arrivals on the same tick as a draw. End in a draw if neither side has racers left.
 
@@ -35,7 +44,7 @@ Suggested starting mix is 60% Racers, 15% Blockers, 15% Hunters and 10% Guardian
 
 **Autonomy and orders.**
 
-- Racers are assigned to lanes **50/50, chosen by the seeded RNG**.
+- Racers are assigned to lanes **exactly 50/50 per army**. Units are ranked by spawn x plus seeded jitter (`laneMixing`), and the leftmost half take the flank, so the two streams don't criss-cross at the start.
 - Player commands take priority over autonomous behavior, except collision avoidance and essential movement constraints (separation, obstacle and arena bounds, speed and acceleration limits). Those always remain active.
 - After a player-issued move order completes, units **automatically resume their autonomous role**. A Racer then rejoins the route to the egg from where it is.
 - A move order creates a **group**. The group shares one path through the waypoints. Each unit gets an individual **arrival slot**, its offset from the group centroid, compressed so the formation fits within a radius proportional to √n. Units go to their slots instead of piling onto one point.
@@ -51,8 +60,12 @@ The first prototype already shows the intended identity:
 
 - Dark microscopic environment with subtle drifting particles, where affordable.
 - Cyan (Blue) and amber (Red) glowing armies with distinct silhouettes by role.
-- Organic swimming motion with animated flagella. Tails are animated by atlas frames with a per-unit phase, not trail histories.
-- A luminous egg and organic-looking obstacles.
+- Organic swimming motion with animated flagella.
+  - Tails are animated from a procedural sprite atlas: 16 wave phases × 5 curl levels × 2 teams, drawn with a Pixi `ParticleContainer`.
+  - Each unit has its own animation phase and beat rate, so no two tails move in sync.
+  - Atlas frames sit in power-of-two cells with padding, so frames don't bleed into each other at smaller mip levels.
+- A luminous egg in a **neutral pearl/rose** that belongs to neither team, and organic-looking obstacles.
+- Navigation lane guides are a **debug overlay only** (`RENDER.debug.showLanes`, off by default). The default view should feel organic.
 - Orders, selection and the egg are always readable above effects.
 
 Prioritize smooth movement and battlefield readability. **No expensive post-processing:** no full-screen blur or bloom filters, no per-unit lights. Glow is baked into textures and drawn with additive blending. When zoomed out, shorten tails and simplify glow. Cap render resolution (`maxResolution`, default 1.5× DPR) because fill rate is the first GPU bottleneck for overlapping glow.
@@ -97,24 +110,35 @@ Keep browser APIs and PixiJS out of the simulation so tests and benchmarks run w
   5. Integrate movement.
   6. Resolve queued damage simultaneously.
   7. Check victory.
+- **Step signature (staged).** Phase 1B uses `step(world)`. The `commands` parameter is added in Phase 1C, along with the Command type.
 - **Two-pass steering.** Every unit computes its steering from the previous tick's state. All units integrate in a separate pass. Updating positions in the same pass would favour lower IDs, and so one team.
 - Break targeting ties by stable unit ID.
 - **Data layout.**
-  - Store per-unit state in parallel typed arrays: position, previous position, velocity, team, role, alive flag, order, group, lane, waypoint, health and cooldown.
+  - Store per-unit state in parallel typed arrays: position, previous position, heading and speed (velocity = heading × speed, so units cannot slide sideways), team, role, alive flag, lane, waypoint, and later order, group, health and cooldown.
+  - Arrays are introduced in the phase that needs them (staged layout). Each is still preallocated to capacity.
   - Pre-allocate arrays to capacity at match creation. Avoid per-unit allocation in the tick.
   - **Stable unit IDs:** a unit's ID is its array index for the whole match. Dead units are flagged and skipped, never compacted.
 - **Determinism.**
   - All randomness comes from the seeded RNG. No `Math.random`, `Date` or `performance.now` in the simulation.
   - Prefer vector maths to transcendental functions (`sin`, `cos`, `atan2`, `exp`), which can differ between JS engines.
-  - Replays are guaranteed on the same browser and engine.
+  - Repeatability is guaranteed only within the same runtime environment and build. Cross-browser determinism is not claimed without verification.
+  - Spawning uses the sequential seeded RNG. Per-tick variation (wander) uses stateless hashed noise keyed by unit and tick, so it doesn't depend on loop order and mirror partners match.
 - **Tick-based AI.** The AI evaluates lane pressure every N ticks (default 15, twice per simulated second), never on wall-clock time. Its commands pass through the same command path and are recorded.
 - **Navigation and collision (prototype).**
-  - Simple obstacle geometry (circles and capsules) with direct collision tests.
+  - Simple obstacle geometry (unions of circles) with direct collision tests.
+  - Clearance invariant: a unit's centre stays at least `circleR + unitRadius` from every obstacle circle, and inside the walls inset by `unitRadius`.
+  - Collision push-out runs a bounded number of iterations (`collisionIterations`). If a unit is still inside geometry, it falls back to its last valid position and `collisionFallbacks` is counted. Units are never left inside geometry silently.
   - Shared lane waypoints, and a small waypoint graph for move-order paths.
 - **Spatial partitioning.**
   - A uniform grid rebuilt each tick with a counting sort (O(n), allocation-free). Query nearby cells and avoid all-pairs scans.
   - Measure dense chokepoints separately, because a crowded cell can still cause quadratic work.
   - Stagger target refreshes across ticks.
+  - **Fair neighbour sampling** for separation:
+    - each unit keeps the K nearest neighbours (`separationNeighborCap`) among a bounded scan (`separationCandidateCap`);
+    - the scan starts at a rotated, hashed offset in each cell, so ascending ID order cannot favour low IDs or one team;
+    - ties are broken by hashed ID;
+    - units at identical positions push apart in exact opposite directions.
+  - Gameplay queries (`queryRadius`: selection, combat, victory) are never truncated.
 - **Performance goal:** **p95 simulation tick ≤ 8 ms at 1×** on the main thread. A tick shares its 16.7 ms frame with rendering, so a 16 ms tick could not hold 60 FPS.
 
 ### Future-compatible, not implemented yet
@@ -126,13 +150,32 @@ These are deferred until profiling or navigation complexity justifies them. The 
 - **GPU instancing** for the swarm. The renderer reaches units only through a swarm-layer interface fed from typed arrays.
 - **Flow fields** for many simultaneous destinations.
 
+### Egg arrival (temporary, Phase 1B; not victory)
+
+- A Racer **arrives** when it reaches the outer edge of the arrival zone (`membraneRadius + orbitBands × bandSpacing`), so incoming swimmers never have to push through the halo.
+- Arrived Racers orbit in **orbit bands**, filling the inner bands first. Cyan orbits clockwise and amber counter-clockwise.
+- Arrived Racers yield to swimmers: separation is one-way.
+- When all bands are full, further arrivals are **absorbed**: they're removed from the grid and from movement, fade into the membrane, and still count as arrived.
+
+### Demo mode, presets and URL parameters (outside the simulation)
+
+- **Demo auto-restart** (`demo.autoRestart`, on by default). Once 90% of Racers have arrived, or after 90 simulated seconds, the app waits a 6-second observation period, then restarts with seed + 1. `resetMatch(world, seed)` reuses every buffer, so repeated restarts don't grow memory. It runs in the app layer, not in the sim.
+- **Presets:** `small` 1,000, `medium` 5,000 and `large` 10,000 per army.
+  - `scaled` sizing multiplies the racer body and interaction radii by `racerScale`, so large armies fit the arena. Use it for visual play.
+  - `fixed` sizing keeps scale-1 dimensions for like-for-like performance comparison. Benchmarks use it by default.
+  - Reported measurements always state which sizing was used.
+- **URL parameters:** `?preset=small|medium|large&seed=<0..4294967295>`, plus `debug=lanes`. They're validated by a pure parser, and invalid values fall back to the documented defaults with a console warning.
+
 ### Simulation approximations
 
 Any approximation that changes individual behavior must be listed here, with its config key.
 
-| Approximation                     | Scope                    | Config                                  | Status  |
-| --------------------------------- | ------------------------ | --------------------------------------- | ------- |
-| Neighbor cap for local separation | Separation steering only | `neighborCap` (to be added in Phase 1B) | Planned |
+| Approximation                                                | Scope                    | Config                                                   | Status  |
+| ------------------------------------------------------------ | ------------------------ | -------------------------------------------------------- | ------- |
+| Neighbor cap for local separation                            | Separation steering only | `separationNeighborCap`, `separationCandidateCap` (1B.2) | Planned |
+| Bounded collision push-out with last-valid-position fallback | Obstacle collision       | `collisionIterations` (1B.2)                             | Planned |
+| Polynomial (Taylor) rotation for turn-rate limiting          | Heading integration      | (none)                                                   | Planned |
+| Absorption of arrivals beyond orbit-band capacity            | Egg arrival              | `orbitBands`, `bandSpacing` (1B.4)                       | Planned |
 
 Neighbor limits are configurable and apply **only** to local separation. Combat, targeting, selection, victory and other gameplay-critical spatial queries are never silently truncated.
 

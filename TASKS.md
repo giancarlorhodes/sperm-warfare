@@ -29,15 +29,45 @@ A task is `DONE` only after its acceptance criteria have been verified by review
 
 ### Phase 1B — Living battlefield
 
-| ID    | Description                                                                                                              | Owner  | Status | Acceptance criteria                                                                                  |
-| ----- | ------------------------------------------------------------------------------------------------------------------------ | ------ | ------ | ---------------------------------------------------------------------------------------------------- |
-| 1B-01 | Config: balance, arena geometry (obstacle, egg, lanes, spawns), presets, performance                                     | claude | TODO   | Arena mirrored left/right; all tunables in `src/config/`                                             |
-| 1B-02 | World: typed-array unit storage, `createMatch(config, seed)`, 1,000 Racers per side, 50/50 seeded lanes                  | claude | TODO   | Same seed → identical state hash; capacity preallocated                                              |
-| 1B-03 | Spatial grid (counting sort) with radius/rect queries                                                                    | claude | TODO   | Matches brute-force results on seeded random sets                                                    |
-| 1B-04 | Autonomous movement: waypoint following, separation (configurable cap), obstacle/bounds collision, two-pass integration  | claude | TODO   | Units reach the egg region; never end inside obstacles; mirror-symmetry test passes within tolerance |
-| 1B-05 | Fixed 30 Hz loop with accumulator, catch-up cap, hidden-tab pause, interpolation                                         | claude | TODO   | Smooth motion at 60+ Hz; lag reported; no spiral of death after tab switch                           |
-| 1B-06 | Swarm rendering: procedural atlas, cyan/amber glow, animated flagella, organic obstacle, luminous egg, ambient particles | claude | TODO   | Visual identity visible; no post-processing filters                                                  |
-| 1B-07 | Performance HUD: unit counts, FPS, p50/p95 tick ms, render ms, lag                                                       | claude | TODO   | Updates at ~5 Hz; values plausible                                                                   |
+Plan approved after Codex plan review. Stop for human approval after each checkpoint. Codex reviews the simulation core after 1B.2 and does a full review after 1B.4.
+
+#### 1B.1 — World and arena on screen
+
+| ID    | Description                                                                                                                                                                                          | Owner  | Status           | Acceptance criteria                                                                                                                                                         |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1B-01 | Config modules: arena (Blue half only: egg, lobe circles, lanes with half-widths, spawn region, lane mixing), racer body, presets (small/medium/large, scaled/fixed sizing), sim, `buildMatchConfig` | claude | READY FOR REVIEW | All tunables in `src/config/`; presets 1k/5k/10k per army; scaled vs fixed sizing tested                                                                                    |
+| 1B-02 | Arena derivation: mirror by construction, clearance and route-length queries                                                                                                                         | claude | READY FOR REVIEW | Mirror symmetry exact; channel ≤ 0.9 × flank from every spawn sample for both teams; lanes, spawn and egg clear; channel wide enough; no enclosed pockets (flood-fill test) |
+| 1B-03 | World and spawning: typed-array world, `createMatch`, `resetMatch` (buffer reuse), elliptical stratified spawn, exact 50/50 lanes, mirror partners, FNV-1a state hash                                | claude | READY FOR REVIEW | Counts and capacity correct; spawns clear and in-region; same seed gives the same hash (pinned); 50 resets reuse buffers; medium/large presets spawn cleanly                |
+| 1B-04 | Static rendering: organic obstacle (same circles as collision), basic luminous egg, debug lane guides (off by default), placeholder swimmers in a `ParticleContainer`                                | claude | READY FOR REVIEW | Browser shows both lobes, the egg, 1,000 cyan lower-left and 1,000 amber lower-right, and the build HUD; aspect ratio kept on resize; no console errors                     |
+| 1B-05 | Hardware-browser check of 1B.1                                                                                                                                                                       | human  | TODO             | Real GPU: visuals as above; live drag-resize keeps the arena fitted                                                                                                         |
+
+#### 1B.2 — Autonomous movement
+
+| ID    | Description                                                                                                                            | Owner  | Status | Acceptance criteria                                                                                                          |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| 1B-10 | Spatial grid (counting sort), uncapped `queryRadius`, fair capped separation sampling                                                  | claude | TODO   | Matches brute force; no ID/team bias in dense mixed-team tests; identical positions separate in opposite directions          |
+| 1B-11 | Navigation, steering (seek, wander, separation, obstacle and boundary avoidance), two-pass integration, turn/speed limits              | claude | TODO   | Units swim both routes to the egg; limits respected; finite state; deterministic and mirror-fair within documented tolerance |
+| 1B-12 | Collision robustness: clearance invariant, bounded push-out, last-valid fallback, `collisionFallbacks` counter                         | claude | TODO   | Invariant holds every tick in a bottleneck run; fallback tested; zero fallbacks in normal play                               |
+| 1B-13 | Fixed 30 Hz loop with accumulator, catch-up cap, hidden-tab pause, render interpolation                                                | claude | TODO   | Smooth motion; loop unit-tested with a fake clock                                                                            |
+| 1B-14 | Benchmarks: open field, channel bottleneck, egg convergence at 1k/5k/10k (fixed sizing), with candidate vs accepted neighbour counters | claude | TODO   | Measured p50/p95/max recorded separately from targets                                                                        |
+| 1B-15 | Codex review of the simulation core                                                                                                    | codex  | TODO   | Findings reported; fixes agreed                                                                                              |
+
+#### 1B.3 — Living visual identity
+
+| ID    | Description                                                                                                      | Owner  | Status | Acceptance criteria                                                 |
+| ----- | ---------------------------------------------------------------------------------------------------------------- | ------ | ------ | ------------------------------------------------------------------- |
+| 1B-20 | Flagellum atlas (16 phases × 5 curls × 2 teams, POT cells with padding, capped mips), per-unit phase and beat    | claude | TODO   | Desynced tails; no frame bleeding; readable at the default viewport |
+| 1B-21 | Art pass: egg (breathing corona, granules), obstacle glow, background mottling, ambient particles (near and far) | claude | TODO   | No post-processing filters; no white-out in dense crowds            |
+
+#### 1B.4 — Integration and validation
+
+| ID    | Description                                                                           | Owner  | Status | Acceptance criteria                                                         |
+| ----- | ------------------------------------------------------------------------------------- | ------ | ------ | --------------------------------------------------------------------------- |
+| 1B-30 | Performance HUD: seed, populations, FPS, tick rate, avg/p95 tick ms, state; throttled | claude | TODO   | Updates at about 4 Hz; values plausible                                     |
+| 1B-31 | Egg arrival: arrival zone, orbit bands, one-way yielding, absorption overflow         | claude | TODO   | No blocking of incoming swimmers; bounded cost at 10k arrivals              |
+| 1B-32 | Demo auto-restart and validated URL parameters (`preset`, `seed`, `debug=lanes`)      | claude | TODO   | Restart reuses buffers (no growth); invalid input falls back with a warning |
+| 1B-33 | Browser validation, performance measurements, docs (architecture, README, TASKS)      | claude | TODO   | Headless and hardware measurements reported separately                      |
+| 1B-34 | Full Codex review of Phase 1B                                                         | codex  | TODO   | Acceptance criteria verified                                                |
 
 ### Phase 1C — Player interaction
 
@@ -62,6 +92,7 @@ A task is `DONE` only after its acceptance criteria have been verified by review
 
 ## Bugs and follow-ups
 
-| ID  | Description | Owner | Status | Acceptance criteria |
-| --- | ----------- | ----- | ------ | ------------------- |
-| —   | —           | —     | —      | —                   |
+| ID     | Description                                                                                                                                                                                                                                                                                                                                                                                                                                     | Owner  | Status | Acceptance criteria                                                                                   |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------ | ----------------------------------------------------------------------------------------------------- |
+| BUG-01 | Vitest fails every suite ("Cannot read properties of undefined (reading 'config')") when launched from a working directory with a lowercase Windows drive letter (`c:\\...`). Vitest loads two copies of itself. This explains the unexplained Phase 1A transient failure. Reproduced on demand. Pinning `root` in vite.config.ts does not fix it. PowerShell, VS Code's PowerShell terminal and Git Bash normalize to `C:` and are unaffected. | human  | TODO   | Decide: accept (run from `C:`), add a test-runner wrapper that normalizes the cwd, or report upstream |
+| FU-01  | HUD text overlaps the arena border at landscape sizes (cosmetic, from 1A)                                                                                                                                                                                                                                                                                                                                                                       | claude | TODO   | Resolved by the 1B.4 HUD panel                                                                        |
