@@ -1,0 +1,30 @@
+#hud {
+  position: fixed;
+  top: 10px;
+  left: 12px;
+  font:
+    12px/1.4 ui-monospace,
+    'Cascadia Mono',
+    Consolas,
+    monospace;
+  color: #7fd6e8;
+  text-shadow: 0 0 6px rgba(60, 200, 230, 0.5);
+  pointer-events: none;
+  user-select: none;
+}
+
+#hud .title {
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #bff3ff;
+}
+
+#hud .muted {
+  color: #4d8a99;
+}
+
+#hud .error {
+  color: #ffb36b;
+  max-width: 40ch;
+}
