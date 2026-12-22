@@ -1,70 +1,85 @@
 /**
- * Static battlefield: background, organic obstacle lobes and optional lane guides.
- * Built once per arena. The obstacle is drawn from the SAME circles the
- * simulation collides with, so what you see is exactly what blocks movement.
+ * Static battlefield: baked background, organic obstacle tissue and optional
+ * lane guides. The obstacle's visible edge is the collision boundary (see
+ * obstacle-art.ts), so what you see is what blocks movement.
  */
-import { Container, Graphics, Sprite } from 'pixi.js';
-import { RENDER } from '../config/render';
-import { hash32, type Arena } from '../sim';
-import { radialTexture } from './textures';
+import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { RENDER, type RenderQuality } from '../config/render';
+import type { Arena } from '../sim';
+import { createObstacleLayer } from './obstacle-art';
+import { canvasTexture, hashUnit } from './textures';
 
-export function createArenaLayer(arena: Arena): Container {
-  const layer = new Container();
-  layer.addChild(createBackground(arena), createObstacles(arena));
-  if (RENDER.debug.showLanes) layer.addChild(createLaneGuides(arena));
-  return layer;
+export interface ArenaLayer {
+  readonly container: Container;
+  update(t: number): void;
+  destroy(): void;
 }
 
-function createBackground(arena: Arena): Container {
-  const bg = new Container();
-  const fill = new Graphics()
+const TAU = Math.PI * 2;
+
+export function createArenaLayer(
+  arena: Arena,
+  quality: RenderQuality,
+  filletRadius: number,
+): ArenaLayer {
+  const container = new Container();
+  const bgTexture = createBackgroundTexture(arena);
+  const bg = new Sprite(bgTexture);
+  bg.width = arena.width;
+  bg.height = arena.height;
+  const border = new Graphics()
     .rect(0, 0, arena.width, arena.height)
-    .fill({ color: RENDER.arenaFillColor })
     .stroke({ width: 6, color: RENDER.arenaBorderColor, alpha: RENDER.arenaBorderAlpha });
-  const glow = new Sprite(
-    radialTexture(512, [
-      [0, RENDER.vignetteColor],
-      [1, 'rgba(0, 0, 0, 0)'],
-    ]),
-  );
-  glow.anchor.set(0.5);
-  glow.position.set(arena.width / 2, arena.height / 2);
-  glow.width = arena.width * 1.4;
-  glow.height = arena.height * 1.4;
-  bg.addChild(fill, glow);
-  return bg;
+  const obstacles = createObstacleLayer(arena, quality, filletRadius);
+  container.addChild(bg, border, obstacles.container);
+  if (RENDER.debug.showLanes) container.addChild(createLaneGuides(arena));
+  return {
+    container,
+    update(t) {
+      obstacles.update(t);
+    },
+    destroy() {
+      obstacles.destroy();
+      container.destroy({ children: true });
+      bgTexture.destroy(true);
+    },
+  };
 }
 
-function createObstacles(arena: Arena): Graphics {
-  const o = RENDER.obstacle;
-  const g = new Graphics();
-  const n = arena.obstacleX.length;
-  // 1. Rim (membrane) for the whole union, 2. body fill on top: the rim only
-  //    shows around the union's outline, never at internal overlaps.
-  for (let i = 0; i < n; i++) {
-    g.circle(arena.obstacleX[i], arena.obstacleY[i], arena.obstacleR[i] + o.rimWidth);
-  }
-  g.fill({ color: o.rimColor });
-  for (let i = 0; i < n; i++) g.circle(arena.obstacleX[i], arena.obstacleY[i], arena.obstacleR[i]);
-  g.fill({ color: o.fillColor });
-
-  // Deterministic "cell" dots inside the left lobe, mirrored to the right lobe.
-  const [start, end] = arena.lobes[0];
-  for (let k = 0; k < o.cellDots; k++) {
-    const c = start + (hash32(k * 3 + 1) % (end - start));
-    const u = hash32(k * 3 + 2) / 4294967296;
-    const v = hash32(k * 3 + 3) / 4294967296;
-    // Point inside circle c (square-root for uniform area), kept well inside.
-    const rad = arena.obstacleR[c] * 0.8 * Math.sqrt(u);
-    const ang = v * Math.PI * 2;
-    const x = arena.obstacleX[c] + Math.cos(ang) * rad;
-    const y = arena.obstacleY[c] + Math.sin(ang) * rad;
-    const size = 6 + (hash32(k * 7 + 5) % 14);
-    g.circle(x, y, size);
-    g.circle(arena.width - x, y, size);
-  }
-  g.fill({ color: o.cellDotColor, alpha: o.cellDotAlpha });
-  return g;
+/** Deep navy gradient, faint mottling and low-contrast cell outlines, baked once. */
+function createBackgroundTexture(arena: Arena): Texture {
+  const b = RENDER.background;
+  const ppu = b.pixelsPerUnit;
+  return canvasTexture(arena.width * ppu, arena.height * ppu, (ctx) => {
+    ctx.scale(ppu, ppu);
+    const W = arena.width;
+    const H = arena.height;
+    const g = ctx.createRadialGradient(W / 2, H * 0.42, 0, W / 2, H * 0.42, Math.hypot(W, H) * 0.6);
+    g.addColorStop(0, b.inner);
+    g.addColorStop(1, b.outer);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    for (let k = 0; k < b.mottles; k++) {
+      const x = hashUnit(51, k) * W;
+      const y = hashUnit(52, k) * H;
+      const r = 120 + 360 * hashUnit(53, k);
+      const m = ctx.createRadialGradient(x, y, 0, x, y, r);
+      m.addColorStop(0, b.mottleColor);
+      m.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = m;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    ctx.strokeStyle = b.ringColor;
+    ctx.lineWidth = 3;
+    for (let k = 0; k < b.rings; k++) {
+      const x = hashUnit(54, k) * W;
+      const y = hashUnit(55, k) * H;
+      const r = 40 + 130 * hashUnit(56, k);
+      ctx.beginPath();
+      ctx.ellipse(x, y, r, r * (0.7 + 0.3 * hashUnit(57, k)), hashUnit(58, k) * TAU, 0, TAU);
+      ctx.stroke();
+    }
+  });
 }
 
 function createLaneGuides(arena: Arena): Graphics {

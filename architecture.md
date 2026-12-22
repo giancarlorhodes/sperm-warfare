@@ -68,7 +68,7 @@ The first prototype already shows the intended identity:
 - Navigation lane guides are a **debug overlay only** (`RENDER.debug.showLanes`, off by default). The default view should feel organic.
 - Orders, selection and the egg are always readable above effects.
 
-Prioritize smooth movement and battlefield readability. **No expensive post-processing:** no full-screen blur or bloom filters, no per-unit lights. Glow is baked into textures and drawn with additive blending. When zoomed out, shorten tails and simplify glow. Cap render resolution (`maxResolution`, default 1.5× DPR) because fill rate is the first GPU bottleneck for overlapping glow.
+Prioritize smooth movement and battlefield readability. **No expensive post-processing:** no full-screen blur or bloom filters, no per-unit lights. Glow is baked into textures. Swimmers use normal alpha blending so dense crowds keep their colour instead of washing out to white; additive blending is used only for the egg corona and inner glow. When zoomed out, shorten tails and simplify glow. Cap render resolution (`maxResolution`, default 1.5× DPR) because fill rate is the first GPU bottleneck for overlapping glow.
 
 ## Stack and boundaries
 
@@ -185,6 +185,38 @@ Mirror fairness is exact at spawn but not bit-exact over time: positions are sto
 
 Neighbor limits are configurable and apply **only** to local separation. Combat, targeting, selection, victory and other gameplay-critical spatial queries are never silently truncated.
 
+### Rendering (Phase 1B.3)
+
+Rendering lives in `src/render/`, reads the world and never writes it. All values are in `src/config/render.ts`.
+
+- **Procedural swimmer atlas** (`swimmer-atlas.ts`, `atlas-layout.ts`). Every frame is drawn once at startup with Canvas 2D into one power-of-two texture (HIGH: 1024×512, 160 frames = 16 wave phases × 5 curl levels × 2 teams). Cells are 64×32 px with a 4 px transparent gutter. Every frame has the same size and the same head anchor, so a particle changes frame by changing UVs only (`ParticleContainer` with `uvs: true`, `vertex: false`). All frames share one texture source, so the swarm is one draw call.
+- **Mip cap.** PixiJS 8.24 on WebGL generates a full mip chain and ignores `lodMaxClamp`. `capMipLevels` sets `TEXTURE_MAX_LEVEL` once after upload (WebGL2 only) to `atlas.maxMipLevel` (2), the deepest level at which the gutter is still at least one texel, so frames never blend into each other.
+- **Traveling-wave flagellum** (`flagellum.ts`). `lateral(s) = L·(A·env(s)·sin(2π(k·s − phase)) + curl·B·s²)` with `env(s) = s·(e0 + (1 − e0)·s)`: zero at the head, growing to the tip, the wave travelling head → tip, arc length preserved, periodic in phase.
+- **Per-unit animation** (`swim-anim.ts`, render-side state only). Each unit's starting phase and beat frequency (2.4 Hz ± 25%) come from a hash of the match seed and unit ID. The beat slows to 40% when a unit is stationary. Curl follows the simulation's heading change per tick, smoothed with a frame-rate-independent exponential (0.18 s), so tails trail behind turns. Animation time advances only while the fixed-step clock runs (frozen on hidden tabs; steps clamped to 0.1 s).
+- **Visual scale** (`swimmer.visualScale`, default 1.35) enlarges sprites only; physics radii are unchanged.
+- **Quality levels** (`RENDER_QUALITY`): HIGH (default) and LOW (8 phases, 3 curls, no baked swimmer glow, fewer motes, egg granules and tissue cells, no tissue motion). The simulation never reads render settings; a test runs the default match at both settings and compares state hashes.
+- **Obstacle tissue** (`obstacle-art.ts`, `tissue-geometry.ts`, `distance-transform.ts`). The left lobe is baked once and the right lobe reuses the textures mirrored. The outline is the exact union of collision circles, with crease fillets whose radius equals the racer radius (they only cover space no racer body can reach). Shading uses a **render-only Euclidean distance transform**, computed once at startup over the baked mask, so depth shading follows the true outline without internal circle seams. This is **not** the deferred simulation distance field: collision and steering still use the exact circles.
+- **Egg** (`egg-layer.ts`): baked corona, zona with follicle-like cells, cytoplasm, nucleus and slowly turning granules. Only the corona and inner glow breathe (6.5 s period); the membrane never changes size.
+- **Atmosphere**: a baked background (gradient, mottling, faint cell outlines) and two `ParticleContainer` mote layers (far below the swarm, near above it). Motes are round, desaturated and dim, so they never read as units.
+- **Resources.** Every texture and canvas is created at startup; the frame loop allocates no textures or particles. Each layer has `destroy()`, and `main.ts` calls them on hot reload. Estimated GPU texture memory at HIGH ≈ 20.5 MiB (RGBA8 including mips): obstacle tissue 10.3, egg 4.6, background 3.1, swimmer atlas 2.6.
+- **Development preview:** `dev/preview.html` (served by `npm run dev` only; the production build includes only `index.html`).
+
+### Measured rendering results (Phase 1B.3)
+
+Measured 2026-12-22 on the same machine as below, in headless Google Chrome 159.0.8154.108 driven over the DevTools protocol, production builds (`vite build`), viewport 1600×900, DPR 1, default seed and population (1,000 per side). FPS and frame times come from a `requestAnimationFrame` log over a 10 s window, and draw calls from wrapping the WebGL draw functions. "Render CPU" is the JavaScript time of the per-frame render update (swarm sync and layer updates), from the HUD p95. It is not GPU time.
+
+| Build                | GPU path                                     | FPS   | Frame p50 / p95 ms | Draw calls / frame | Render CPU p95 |
+| -------------------- | -------------------------------------------- | ----- | ------------------ | ------------------ | -------------- |
+| 1B.2 (`073a2b1`)     | Intel Arc 140T, ANGLE Direct3D 11 (hardware) | 144.2 | 6.9 / 7.1          | 6                  | not measured   |
+| 1B.3 HIGH            | Intel Arc 140T, ANGLE Direct3D 11 (hardware) | 144.2 | 6.9 / 7.1          | 7                  | 0.20 ms        |
+| 1B.3 LOW             | Intel Arc 140T, ANGLE Direct3D 11 (hardware) | 144.2 | 6.9 / 7.1          | 6                  | 0.10 ms        |
+| 1B.3 HIGH, 2560×1440 | Intel Arc 140T, ANGLE Direct3D 11 (hardware) | 143.9 | 6.9 / 7.2          | 7                  | 0.20 ms        |
+
+- Every hardware run is capped at the 144 Hz display refresh rate, so these runs show **no measurable regression** but do **not** measure GPU headroom.
+- Software rendering (SwiftShader) runs at 13–17 FPS for every build, dominated by CPU pixel fill, and are not used as performance evidence.
+- JS heap (hardware runs): 4 s after load, 1B.3 is about 8 MiB higher than 1B.2 (15.7 vs 6.9 MiB) because of transient bake buffers. At 40 s they are comparable (1B.3 HIGH 5.8, LOW 5.5, 1B.2 6.2 MiB). No growth was observed in a 40 s window; longer sessions are not yet measured.
+- **Still requires human verification:** a headed browser on your own monitor (60 Hz and high-refresh), 5,000 and 10,000 per side (no URL preset switch until 1B.4), and a long-running session for memory.
+
 ### Measured benchmark results
 
 Headless Node only (`npm run bench`); **not** browser or GPU measurements. Machine: Intel Core Ultra 9 285H, Windows 11, Node v25.1.0. Seed 20261221; 60 warm-up + 300 measured ticks; fixed sizing unless stated. Measured 2026-12-21 at Phase 1B.2 (uncommitted working tree on top of `173650b`).
@@ -201,6 +233,7 @@ Headless Node only (`npm run bench`); **not** browser or GPU measurements. Machi
 | Open field, scaled | 10k        | 14.53       | 19.12       | 22.49       | 24.9                           | 0                   |
 | Bottleneck, scaled | 10k        | 20.84       | 26.07       | 42.56       | 38.6                           | 0                   |
 
+- **Re-run at Phase 1B.3 (2026-12-22):** the simulation source is unchanged. Route timing and every neighbour, fallback and arrival counter are identical; tick times are within run-to-run noise (for example 1k scaled: open p95 1.18 ms, bottleneck p95 2.03 ms; Codex measured 1.67 ms and 2.74 ms independently).
 - 1k per side is well inside the 33 ms tick budget. 10k per side does **not** meet the 8 ms p95 goal yet (Phase 1D optimisation; see TASKS 1D-02).
 - Route timing, default match (1k/side, scaled): channel mean 18.4 s (route ≈ 2,211 wu), flank mean 31.0 s (route ≈ 3,638 wu); all 2,000 arrived by 41.5 s; mean speed ≥ 97% of max on both routes (no measurable congestion at 1k). Identical for both armies.
 

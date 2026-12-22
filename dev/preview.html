@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sperm Warfare — visual preview (dev only)</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #03060c;
+      }
+      #preview canvas {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Development-only inspection page. Not part of the production build (vite builds index.html only). -->
+    <div id="preview" style="position: fixed; inset: 0"></div>
+    <script type="module" src="/src/dev/preview.ts"></script>
+  </body>
+</html>

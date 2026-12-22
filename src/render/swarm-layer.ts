@@ -1,81 +1,83 @@
 /**
- * Swarm rendering: one Particle per unit in a single ParticleContainer
- * (one draw call). Reads world state only, never writes it.
+ * Swarm rendering: one Particle per unit in a single ParticleContainer (one
+ * draw call), using the procedural swimmer atlas. Reads world state only,
+ * never writes it. Animation state (tail phase, beat, curl) lives here.
  *
- * Phase 1B.1 uses a static placeholder swimmer texture tinted per team.
- * Phase 1B.3 replaces it with the animated flagellum atlas.
+ * Per frame and unit: interpolated position and heading, advance the tail
+ * beat (faster when swimming fast), smooth the turn curl, then select the
+ * atlas frame. Only UVs change between frames; vertex data stays static
+ * because every frame has the same size and anchor.
  */
-import { Particle, ParticleContainer, type Texture } from 'pixi.js';
-import { RENDER } from '../config/render';
+import { Particle, ParticleContainer, type Renderer } from 'pixi.js';
+import { RENDER, type RenderQuality } from '../config/render';
 import { STATE_ABSORBED, type World } from '../sim';
+import { frameIndex } from './atlas-layout';
+import {
+  createSwimState,
+  curlIndex,
+  phaseIndex,
+  seedSwimState,
+  stepSwim,
+  turnSignal,
+} from './swim-anim';
+import { capMipLevels, createSwimmerAtlas } from './swimmer-atlas';
 
 /** Off-screen position for hidden particles (absorbed units; fades arrive in 1B.4). */
 const HIDDEN = -1e5;
-import { canvasTexture } from './textures';
 
 export interface SwarmLayer {
   readonly container: ParticleContainer;
-  /** Positions and orients every particle, interpolating prev -> current by alpha in [0, 1]. */
-  sync(world: World, alpha: number): void;
+  /**
+   * Positions and animates every particle. alpha in [0, 1] interpolates the
+   * previous and current tick; dt is real elapsed seconds (0 while paused).
+   */
+  sync(world: World, alpha: number, dt: number): void;
+  /** Re-seeds animation variation (after resetMatch). */
+  reset(world: World): void;
   destroy(): void;
 }
 
-/**
- * White placeholder swimmer pointing along +x: teardrop head on the right,
- * tapered straight tail to the left. Returns the texture and the head-centre
- * anchor so the particle rotates around the head.
- */
-function createPlaceholderTexture(world: World): { texture: Texture; anchorX: number } {
-  const ppu = RENDER.swarm.texturePixelsPerUnit;
-  const { length, headLength, headWidth } = world.config.racer;
-  const pad = 2;
-  const w = length * ppu + pad * 2;
-  const h = headWidth * ppu * 1.6 + pad * 2;
-  const headCx = w - pad - (headLength * ppu) / 2;
-  const cy = h / 2;
-  const texture = canvasTexture(w, h, (ctx) => {
-    // Tail: tapered line from the head back to the tip.
-    const tailStart = headCx - (headLength * ppu) / 2;
-    const tailTip = pad;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.beginPath();
-    ctx.moveTo(tailStart, cy - ppu * 0.6);
-    ctx.lineTo(tailTip, cy);
-    ctx.lineTo(tailStart, cy + ppu * 0.6);
-    ctx.closePath();
-    ctx.fill();
-    // Head: soft-edged ellipse.
-    const g = ctx.createRadialGradient(headCx, cy, 0, headCx, cy, (headLength * ppu) / 2);
-    g.addColorStop(0, 'rgba(255, 255, 255, 1)');
-    g.addColorStop(0.7, 'rgba(255, 255, 255, 0.9)');
-    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(headCx, cy, (headLength * ppu) / 2, (headWidth * ppu) / 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-  });
-  return { texture, anchorX: headCx / w };
-}
+export function createSwarmLayer(
+  world: World,
+  quality: RenderQuality,
+  renderer?: Renderer,
+): SwarmLayer {
+  const atlas = createSwimmerAtlas({ quality });
+  if (renderer) capMipLevels(renderer, atlas.source, RENDER.atlas.maxMipLevel);
+  const { layout, geometry, frames } = atlas;
+  const cfg = RENDER.swim;
+  const straight = (layout.curls - 1) / 2;
 
-export function createSwarmLayer(world: World): SwarmLayer {
-  const { texture, anchorX } = createPlaceholderTexture(world);
-  const scale = 1 / RENDER.swarm.texturePixelsPerUnit;
+  const scale = (world.config.racer.length * RENDER.swimmer.visualScale) / geometry.length;
+  const anchorX = geometry.headCx / layout.cellWidth;
+  const anchorY = geometry.cy / layout.cellHeight;
+
+  const anim = createSwimState(world.capacity);
+  seedSwimState(anim, world.seed, cfg);
+  const current = new Int32Array(world.capacity);
+
   const container = new ParticleContainer({
-    texture,
-    dynamicProperties: { position: true, rotation: true, uvs: false, color: false, vertex: false },
+    texture: frames[0],
+    dynamicProperties: { position: true, rotation: true, uvs: true, vertex: false, color: false },
   });
-  container.blendMode = RENDER.swarm.blendMode;
+  container.blendMode = RENDER.swimmer.blendMode;
 
   const particles: Particle[] = [];
   for (let i = 0; i < world.capacity; i++) {
+    const idx = frameIndex(
+      layout,
+      world.team[i],
+      straight,
+      phaseIndex(anim.phase[i], layout.phases),
+    );
+    current[i] = idx;
     const p = new Particle({
-      texture,
+      texture: frames[idx],
       anchorX,
-      anchorY: 0.5,
+      anchorY,
       scaleX: scale,
       scaleY: scale,
-      tint: RENDER.teamColors[world.team[i]],
-      alpha: RENDER.swarm.alpha,
+      alpha: RENDER.swimmer.alpha,
     });
     particles.push(p);
     container.addParticle(p);
@@ -83,24 +85,41 @@ export function createSwarmLayer(world: World): SwarmLayer {
 
   return {
     container,
-    sync(w, alpha) {
+    sync(w, alpha, dt) {
+      const { prevX, prevY, posX, posY, prevHeadX, prevHeadY, headX, headY } = w;
       for (let i = 0; i < w.capacity; i++) {
         const p = particles[i];
-        if (w.state[i] === STATE_ABSORBED) {
+        if (w.state[i] === STATE_ABSORBED || w.alive[i] === 0) {
           p.x = HIDDEN;
           p.y = HIDDEN;
           continue;
         }
-        p.x = w.prevX[i] + (w.posX[i] - w.prevX[i]) * alpha;
-        p.y = w.prevY[i] + (w.posY[i] - w.prevY[i]) * alpha;
-        const hx = w.prevHeadX[i] + (w.headX[i] - w.prevHeadX[i]) * alpha;
-        const hy = w.prevHeadY[i] + (w.headY[i] - w.prevHeadY[i]) * alpha;
+        p.x = prevX[i] + (posX[i] - prevX[i]) * alpha;
+        p.y = prevY[i] + (posY[i] - prevY[i]) * alpha;
+        const hx = prevHeadX[i] + (headX[i] - prevHeadX[i]) * alpha;
+        const hy = prevHeadY[i] + (headY[i] - prevHeadY[i]) * alpha;
         p.rotation = Math.atan2(hy, hx);
+
+        const turn = turnSignal(prevHeadX[i], prevHeadY[i], headX[i], headY[i], cfg.fullCurlTurn);
+        stepSwim(anim, i, dt, w.speed[i] / w.maxSpeed[i], turn, cfg);
+        const idx = frameIndex(
+          layout,
+          w.team[i],
+          curlIndex(anim.curl[i], layout.curls),
+          phaseIndex(anim.phase[i], layout.phases),
+        );
+        if (idx !== current[i]) {
+          current[i] = idx;
+          p.texture = frames[idx];
+        }
       }
+    },
+    reset(w) {
+      seedSwimState(anim, w.seed, cfg);
     },
     destroy() {
       container.destroy({ children: true });
-      texture.destroy(true);
+      atlas.destroy();
     },
   };
 }

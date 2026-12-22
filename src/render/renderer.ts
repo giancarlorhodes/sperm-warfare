@@ -13,7 +13,7 @@ export async function createRenderer(container: HTMLElement): Promise<GameRender
   const app = new Application();
   await app.init({
     preference: 'webgl', // explicit: do not auto-select WebGPU
-    background: RENDER.background,
+    background: RENDER.clearColor,
     resizeTo: container,
     antialias: false,
     autoDensity: true,
