@@ -12,6 +12,13 @@ export interface Waypoint {
   readonly x: number;
   readonly y: number;
   readonly halfWidth: number;
+  /**
+   * Unit direction of the lane segment arriving at this waypoint (from the
+   * previous waypoint, or from the spawn centre for the first one). Used for
+   * the lateral slot (perpendicular) and the "passed the waypoint" plane test.
+   */
+  readonly dirX: number;
+  readonly dirY: number;
 }
 
 export interface Arena {
@@ -27,6 +34,10 @@ export interface Arena {
   readonly obstacleR: Float64Array;
   /** Index range of each lobe in the obstacle arrays: [start, end). */
   readonly lobes: readonly (readonly [number, number])[];
+  /** Bounding box of each lobe: [minX, minY, maxX, maxY] (for cheap culling). */
+  readonly lobeBounds: readonly (readonly [number, number, number, number])[];
+  /** Interim arrival radius around the egg centre (membrane + arrivalMargin). */
+  readonly arrivalRadius: number;
   /** lanes[team][lane] = waypoints, ending at the egg centre. */
   readonly lanes: readonly (readonly (readonly Waypoint[])[])[];
   readonly spawn: readonly RectDef[];
@@ -56,21 +67,46 @@ export function buildArena(cfg: ArenaConfig): Arena {
     obstacleR[n + i] = c.r;
   }
 
-  const egg: Waypoint = { x: cfg.egg.x, y: cfg.egg.y, halfWidth: 0 };
-  const toLane = (wps: readonly WaypointDef[], mirror: boolean): Waypoint[] => [
-    ...wps.map((p) => ({ x: mirror ? mirrorX(w, p.x) : p.x, y: p.y, halfWidth: p.halfWidth })),
-    egg,
-  ];
+  const s = cfg.blueSpawn;
+  const redSpawn: RectDef = { x0: mirrorX(w, s.x1), y0: s.y0, x1: mirrorX(w, s.x0), y1: s.y1 };
+
+  const toLane = (wps: readonly WaypointDef[], spawn: RectDef, mirror: boolean): Waypoint[] => {
+    const pts = [
+      ...wps.map((p) => ({ x: mirror ? mirrorX(w, p.x) : p.x, y: p.y, halfWidth: p.halfWidth })),
+      { x: cfg.egg.x, y: cfg.egg.y, halfWidth: 0 },
+    ];
+    let px = (spawn.x0 + spawn.x1) / 2;
+    let py = (spawn.y0 + spawn.y1) / 2;
+    return pts.map((p) => {
+      const dx = p.x - px;
+      const dy = p.y - py;
+      const len = Math.sqrt(dx * dx + dy * dy) || 1;
+      px = p.x;
+      py = p.y;
+      return { ...p, dirX: dx / len, dirY: dy / len };
+    });
+  };
   const blue: Waypoint[][] = [];
   const red: Waypoint[][] = [];
   for (let lane = 0; lane < LANE_COUNT; lane++) {
     const wps = cfg.blueLanes[lane];
-    blue.push(toLane(wps, false));
-    red.push(toLane(wps, true));
+    blue.push(toLane(wps, s, false));
+    red.push(toLane(wps, redSpawn, true));
   }
 
-  const s = cfg.blueSpawn;
-  const redSpawn: RectDef = { x0: mirrorX(w, s.x1), y0: s.y0, x1: mirrorX(w, s.x0), y1: s.y1 };
+  const bounds = (start: number, end: number): [number, number, number, number] => {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (let i = start; i < end; i++) {
+      x0 = Math.min(x0, obstacleX[i] - obstacleR[i]);
+      y0 = Math.min(y0, obstacleY[i] - obstacleR[i]);
+      x1 = Math.max(x1, obstacleX[i] + obstacleR[i]);
+      y1 = Math.max(y1, obstacleY[i] + obstacleR[i]);
+    }
+    return [x0, y0, x1, y1];
+  };
 
   return {
     width: w,
@@ -86,6 +122,8 @@ export function buildArena(cfg: ArenaConfig): Arena {
       [0, n],
       [n, 2 * n],
     ],
+    lobeBounds: [bounds(0, n), bounds(n, 2 * n)],
+    arrivalRadius: cfg.egg.membraneRadius + cfg.egg.arrivalMargin,
     lanes: [blue, red],
     spawn: [s, redSpawn],
   };

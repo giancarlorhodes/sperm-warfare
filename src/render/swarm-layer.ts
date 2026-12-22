@@ -7,7 +7,10 @@
  */
 import { Particle, ParticleContainer, type Texture } from 'pixi.js';
 import { RENDER } from '../config/render';
-import type { World } from '../sim';
+import { STATE_ABSORBED, type World } from '../sim';
+
+/** Off-screen position for hidden particles (absorbed units; fades arrive in 1B.4). */
+const HIDDEN = -1e5;
 import { canvasTexture } from './textures';
 
 export interface SwarmLayer {
@@ -83,6 +86,11 @@ export function createSwarmLayer(world: World): SwarmLayer {
     sync(w, alpha) {
       for (let i = 0; i < w.capacity; i++) {
         const p = particles[i];
+        if (w.state[i] === STATE_ABSORBED) {
+          p.x = HIDDEN;
+          p.y = HIDDEN;
+          continue;
+        }
         p.x = w.prevX[i] + (w.posX[i] - w.prevX[i]) * alpha;
         p.y = w.prevY[i] + (w.posY[i] - w.prevY[i]) * alpha;
         const hx = w.prevHeadX[i] + (w.headX[i] - w.prevHeadX[i]) * alpha;

@@ -1,6 +1,6 @@
 import { ARENA } from './arena';
 import { DEFAULT_PRESET, DEFAULT_SIZING, PRESETS, type PresetName, type Sizing } from './presets';
-import { RACER, type RacerConfig } from './racer';
+import { RACER, RACER_SCALED_KEYS, type RacerConfig } from './racer';
 import { SIM } from './sim';
 
 /** Everything createMatch needs. Pure data: safe to pass to tests, benches and workers. */
@@ -22,12 +22,8 @@ export function buildMatchConfig(
 ): MatchConfig {
   const def = PRESETS[preset];
   const scale = sizing === 'scaled' ? def.racerScale : 1;
-  const racer: RacerConfig = {
-    length: RACER.length * scale,
-    headLength: RACER.headLength * scale,
-    headWidth: RACER.headWidth * scale,
-    radius: RACER.radius * scale,
-  };
+  const racer = { ...RACER } as { -readonly [K in keyof RacerConfig]: number };
+  for (const key of RACER_SCALED_KEYS) racer[key] = RACER[key] * scale;
   return {
     arena: ARENA,
     racer,
@@ -42,4 +38,4 @@ export function buildMatchConfig(
 export { ARENA } from './arena';
 export { PRESETS } from './presets';
 export { RACER } from './racer';
-export { SIM } from './sim';
+export { LOOP, SIM } from './sim';

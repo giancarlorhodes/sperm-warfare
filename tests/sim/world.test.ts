@@ -137,7 +137,7 @@ describe('determinism', () => {
   it('pins the default-seed hash so accidental spawn changes are caught', () => {
     // Update deliberately (and say why in the change summary) if spawning is intentionally changed.
     expect(hashWorld(createMatch(config, config.sim.defaultSeed))).toMatchInlineSnapshot(
-      `789335412`,
+      `1073235744`,
     );
   });
 });

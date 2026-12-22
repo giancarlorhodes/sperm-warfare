@@ -45,6 +45,11 @@ export const ARENA = {
     radius: 120,
     /** Outer membrane (zona pellucida); arrival is measured from here. */
     membraneRadius: 165,
+    /**
+     * Interim (Phase 1B.2) arrival: a racer within membraneRadius + arrivalMargin
+     * is absorbed (removed from movement). Phase 1B.4 adds orbit bands.
+     */
+    arrivalMargin: 20,
   },
 
   /**

@@ -157,6 +157,8 @@ These are deferred until profiling or navigation complexity justifies them. The 
 - Arrived Racers yield to swimmers: separation is one-way.
 - When all bands are full, further arrivals are **absorbed**: they're removed from the grid and from movement, fade into the membrane, and still count as arrived.
 
+> **Phase 1B.2 interim:** orbit bands are not built yet. Every Racer that comes within `membraneRadius + arrivalMargin` is absorbed immediately and hidden by the renderer. Phase 1B.4 replaces this with the bands described above.
+
 ### Demo mode, presets and URL parameters (outside the simulation)
 
 - **Demo auto-restart** (`demo.autoRestart`, on by default). Once 90% of Racers have arrived, or after 90 simulated seconds, the app waits a 6-second observation period, then restarts with seed + 1. `resetMatch(world, seed)` reuses every buffer, so repeated restarts don't grow memory. It runs in the app layer, not in the sim.
@@ -170,14 +172,37 @@ These are deferred until profiling or navigation complexity justifies them. The 
 
 Any approximation that changes individual behavior must be listed here, with its config key.
 
-| Approximation                                                | Scope                    | Config                                                   | Status  |
-| ------------------------------------------------------------ | ------------------------ | -------------------------------------------------------- | ------- |
-| Neighbor cap for local separation                            | Separation steering only | `separationNeighborCap`, `separationCandidateCap` (1B.2) | Planned |
-| Bounded collision push-out with last-valid-position fallback | Obstacle collision       | `collisionIterations` (1B.2)                             | Planned |
-| Polynomial (Taylor) rotation for turn-rate limiting          | Heading integration      | (none)                                                   | Planned |
-| Absorption of arrivals beyond orbit-band capacity            | Egg arrival              | `orbitBands`, `bandSpacing` (1B.4)                       | Planned |
+| Approximation                                                                                             | Scope                    | Config                                                   | Status                                   |
+| --------------------------------------------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------- | ---------------------------------------- |
+| Neighbor cap for local separation                                                                         | Separation steering only | `separationNeighborCap`, `separationCandidateCap` (1B.2) | Implemented (1B.2)                       |
+| Bounded collision push-out (exact two-circle crease corner) with last-valid-position fallback             | Obstacle collision       | `collisionIterations` (1B.2)                             | Implemented (1B.2)                       |
+| Polynomial (Taylor) rotation for turn-rate limiting (error < 1e-9 rad at the max per-tick angle)          | Heading integration      | (none)                                                   | Implemented (1B.2)                       |
+| Positional overlap push, capped at one body radius per tick                                               | Separation               | `overlapPush` (1B.2)                                     | Implemented (1B.2)                       |
+| Interim egg arrival: every Racer within `membraneRadius + arrivalMargin` is absorbed (no orbit bands yet) | Egg arrival              | `egg.arrivalMargin` (1B.2)                               | Interim; replaced by orbit bands in 1B.4 |
+| Absorption of arrivals beyond orbit-band capacity                                                         | Egg arrival              | `orbitBands`, `bandSpacing` (1B.4)                       | Planned                                  |
+
+Mirror fairness is exact at spawn but not bit-exact over time: positions are stored as Float32 and `x` and `W − x` round independently, and crowd contact amplifies the difference. Measured drift before the armies meet is about 0.04 world units (tested below 0.1, 2% of a body radius); mean arrival times per army agree within 0.1% over 5 seeds (tested within 5%).
 
 Neighbor limits are configurable and apply **only** to local separation. Combat, targeting, selection, victory and other gameplay-critical spatial queries are never silently truncated.
+
+### Measured benchmark results
+
+Headless Node only (`npm run bench`); **not** browser or GPU measurements. Machine: Intel Core Ultra 9 285H, Windows 11, Node v25.1.0. Seed 20261221; 60 warm-up + 300 measured ticks; fixed sizing unless stated. Measured 2026-12-21 at Phase 1B.2 (uncommitted working tree on top of `173650b`).
+
+| Scenario           | Units/side | p50 tick ms | p95 tick ms | max tick ms | Separation candidates per unit | Collision fallbacks |
+| ------------------ | ---------- | ----------- | ----------- | ----------- | ------------------------------ | ------------------- |
+| Open field         | 1k         | 1.13        | 1.84        | 2.65        | 13.8                           | 0                   |
+| Open field         | 5k         | 8.78        | 11.61       | 14.49       | 36.0                           | 0                   |
+| Open field         | 10k        | 20.90       | 25.94       | 46.77       | 47.3                           | 0                   |
+| Bottleneck         | 1k         | 1.66        | 2.19        | 7.91        | 24.0                           | 0                   |
+| Bottleneck         | 5k         | 11.33       | 14.05       | 17.74       | 49.9                           | 0                   |
+| Bottleneck         | 10k        | 23.90       | 28.83       | 35.65       | 58.1                           | 0                   |
+| Egg (interim)      | 10k        | 0.64        | 15.08       | 19.85       | 47.3                           | 0                   |
+| Open field, scaled | 10k        | 14.53       | 19.12       | 22.49       | 24.9                           | 0                   |
+| Bottleneck, scaled | 10k        | 20.84       | 26.07       | 42.56       | 38.6                           | 0                   |
+
+- 1k per side is well inside the 33 ms tick budget. 10k per side does **not** meet the 8 ms p95 goal yet (Phase 1D optimisation; see TASKS 1D-02).
+- Route timing, default match (1k/side, scaled): channel mean 18.4 s (route ≈ 2,211 wu), flank mean 31.0 s (route ≈ 3,638 wu); all 2,000 arrived by 41.5 s; mean speed ≥ 97% of max on both routes (no measurable congestion at 1k). Identical for both armies.
 
 ## Delivery and acceptance
 

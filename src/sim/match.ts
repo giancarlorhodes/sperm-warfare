@@ -15,13 +15,16 @@
  *    criss-cross at the start.
  * 3. Heading: towards the first waypoint of the unit's lane, with a small
  *    seeded deviation (vector maths only; no trig in the simulation).
+ * 4. Traits: max speed, turn rate and wander amplitude are sampled per unit.
+ *    The max turn angle per tick (theta) is stored as polynomial cos/sin
+ *    (Taylor series), so the simulation never calls Math.cos/Math.sin.
  */
 import { LANE_CHANNEL, LANE_FLANK } from '../config/arena';
 import type { MatchConfig } from '../config';
 import { buildArena, isClear, mirrorX, TEAM_BLUE, TEAM_RED } from './arena';
 import { fnv1a, fnv1aU32, FNV_OFFSET_BASIS } from './hash';
 import { createRng, nextFloat, nextU32, range, type Rng } from './rng';
-import { allocateWorld, STATE_SWIMMING, type World } from './world';
+import { allocateWorld, resetStats, STATE_SWIMMING, type World } from './world';
 
 /** Max deviation of the initial heading, as a fraction of the lateral unit vector. */
 const HEADING_JITTER = 0.35;
@@ -40,6 +43,7 @@ export function resetMatch(world: World, seed: number): void {
   const seedU32 = seed >>> 0;
   world.seed = seedU32;
   world.tick = 0;
+  resetStats(world.stats);
   const rng = createRng(seedU32);
   spawnBlue(world, rng);
   mirrorToRed(world);
@@ -118,6 +122,12 @@ function spawnBlue(world: World, rng: Rng): void {
     }
     world.laneOffset[i] = range(rng, -1, 1);
     world.noiseKey[i] = nextU32(rng);
+    const racer = world.config.racer;
+    world.maxSpeed[i] = range(rng, racer.speedMin, racer.speedMax);
+    const theta = range(rng, racer.turnRateMin, racer.turnRateMax) / world.config.sim.tickRate;
+    world.turnC[i] = polyCos(theta);
+    world.turnS[i] = polySin(theta);
+    world.wanderAmp[i] = range(rng, racer.wanderMin, racer.wanderMax);
   }
 
   // Lane assignment: exact 50/50, leftmost (jittered) half takes the flank.
@@ -163,6 +173,18 @@ function spawnBlue(world: World, rng: Rng): void {
   }
 }
 
+/** cos(theta) by Taylor series; accurate to ~1e-9 for the small per-tick angles used. */
+export function polyCos(t: number): number {
+  const t2 = t * t;
+  return 1 - t2 / 2 + (t2 * t2) / 24 - (t2 * t2 * t2) / 720;
+}
+
+/** sin(theta) by Taylor series; accurate to ~1e-11 for the small per-tick angles used. */
+export function polySin(t: number): number {
+  const t2 = t * t;
+  return t - (t * t2) / 6 + (t * t2 * t2) / 120;
+}
+
 /** Red unit perTeam+i is the exact mirror image of Blue unit i. */
 function mirrorToRed(world: World): void {
   const n = world.perTeam;
@@ -176,6 +198,10 @@ function mirrorToRed(world: World): void {
     world.speed[j] = world.speed[i];
     world.laneOffset[j] = -world.laneOffset[i];
     world.noiseKey[j] = world.noiseKey[i];
+    world.maxSpeed[j] = world.maxSpeed[i];
+    world.turnC[j] = world.turnC[i];
+    world.turnS[j] = world.turnS[i];
+    world.wanderAmp[j] = world.wanderAmp[i];
     world.team[j] = TEAM_RED;
     world.lane[j] = world.lane[i];
     world.waypoint[j] = world.waypoint[i];
@@ -204,6 +230,10 @@ export function hashWorld(world: World): number {
     world.speed,
     world.laneOffset,
     world.noiseKey,
+    world.maxSpeed,
+    world.turnC,
+    world.turnS,
+    world.wanderAmp,
     world.team,
     world.lane,
     world.waypoint,

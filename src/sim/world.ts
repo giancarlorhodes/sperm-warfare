@@ -6,14 +6,54 @@
  * Blue unit i and Red unit perTeam+i are MIRROR PARTNERS (same traits,
  * mirrored position and heading).
  *
- * Phase 1B.1 allocates spawn and kinematic state. Steering scratch and
- * movement traits arrive in 1B.2; health/orders in later milestones.
+ * Staged layout: health, orders and other later-phase arrays are added in
+ * the phase that needs them, still preallocated to capacity.
  */
+import { LANE_COUNT } from '../config/arena';
 import type { MatchConfig } from '../config';
-import type { Arena } from './arena';
+import { TEAM_COUNT, type Arena } from './arena';
 
 export const STATE_SWIMMING = 0;
+/** Reserved for Phase 1B.4 orbit bands around the egg. */
 export const STATE_ARRIVED = 1;
+/** Reached the egg and removed from movement and the grid (still counted as arrived). */
+export const STATE_ABSORBED = 2;
+
+/** Uniform spatial grid, rebuilt every tick with a counting sort. */
+export interface Grid {
+  readonly cellSize: number;
+  readonly cols: number;
+  readonly rows: number;
+  /** cellStart[c]..cellStart[c+1] indexes cellItems for cell c (length cells + 1). */
+  readonly cellStart: Int32Array;
+  /** Unit IDs grouped by cell, ascending ID within each cell. */
+  readonly cellItems: Int32Array;
+  /** Cell of each unit, or -1 when the unit is not in the grid (absorbed/dead). */
+  readonly cellOf: Int32Array;
+  /** Scratch write cursor per cell. */
+  readonly cursor: Int32Array;
+  /** Number of units currently in the grid. */
+  count: number;
+}
+
+/** Deterministic counters; cheap integers updated by the simulation. */
+export interface SimStats {
+  /** Separation candidates examined during the last tick. */
+  candidatesChecked: number;
+  /** Separation neighbours used during the last tick. */
+  neighborsAccepted: number;
+  /** Collision fallbacks (unit returned to its last valid position) during the last tick. */
+  collisionFallbacks: number;
+  /** Collision fallbacks since the match started. */
+  totalCollisionFallbacks: number;
+  /** Arrivals per [team * LANE_COUNT + lane]. */
+  readonly arrived: Int32Array;
+  /** Sum of arrival ticks per [team * LANE_COUNT + lane] (for mean arrival time). */
+  readonly arrivalTickSum: Float64Array;
+  /** First / last arrival tick per [team * LANE_COUNT + lane], -1 if none. */
+  readonly firstArrivalTick: Int32Array;
+  readonly lastArrivalTick: Int32Array;
+}
 
 export interface World {
   readonly config: MatchConfig;
@@ -40,6 +80,12 @@ export interface World {
   readonly laneOffset: Float32Array;
   /** Seed for stateless per-unit noise (wander, animation desync). */
   readonly noiseKey: Uint32Array;
+  readonly maxSpeed: Float32Array;
+  /** cos/sin of the max turn angle per tick (polynomial; no trig in the sim). */
+  readonly turnC: Float32Array;
+  readonly turnS: Float32Array;
+  /** Wander amplitude (fraction of the seek direction). */
+  readonly wanderAmp: Float32Array;
 
   // Discrete state.
   readonly team: Uint8Array;
@@ -47,6 +93,21 @@ export interface World {
   readonly waypoint: Uint8Array;
   readonly state: Uint8Array;
   readonly alive: Uint8Array;
+
+  // Steering scratch: written in pass 1, read in pass 2 (never hashed).
+  readonly desX: Float32Array;
+  readonly desY: Float32Array;
+  readonly desSpeed: Float32Array;
+  readonly pushX: Float32Array;
+  readonly pushY: Float32Array;
+
+  readonly grid: Grid;
+  /** Scratch for fair K-nearest neighbour sampling (size = separationNeighborCap). */
+  readonly nbIdx: Int32Array;
+  readonly nbD2: Float64Array;
+  readonly nbKey: Uint32Array;
+
+  readonly stats: SimStats;
 }
 
 export function allocateWorld(config: MatchConfig, arena: Arena): World {
@@ -54,6 +115,15 @@ export function allocateWorld(config: MatchConfig, arena: Arena): World {
   const capacity = perTeam * 2;
   const f32 = () => new Float32Array(capacity);
   const u8 = () => new Uint8Array(capacity);
+
+  // Grid cells tile the arena exactly (width / cols), so mirrored cells line up.
+  const cols = Math.max(1, Math.floor(arena.width / config.racer.separationRadius));
+  const cellSize = arena.width / cols;
+  const rows = Math.max(1, Math.ceil(arena.height / cellSize));
+  const cells = cols * rows;
+  const k = config.racer.separationNeighborCap;
+  const slots = TEAM_COUNT * LANE_COUNT;
+
   return {
     config,
     arena,
@@ -72,10 +142,54 @@ export function allocateWorld(config: MatchConfig, arena: Arena): World {
     speed: f32(),
     laneOffset: f32(),
     noiseKey: new Uint32Array(capacity),
+    maxSpeed: f32(),
+    turnC: f32(),
+    turnS: f32(),
+    wanderAmp: f32(),
     team: u8(),
     lane: u8(),
     waypoint: u8(),
     state: u8(),
     alive: u8(),
+    desX: f32(),
+    desY: f32(),
+    desSpeed: f32(),
+    pushX: f32(),
+    pushY: f32(),
+    grid: {
+      cellSize,
+      cols,
+      rows,
+      cellStart: new Int32Array(cells + 1),
+      cellItems: new Int32Array(capacity),
+      cellOf: new Int32Array(capacity),
+      cursor: new Int32Array(cells),
+      count: 0,
+    },
+    nbIdx: new Int32Array(k),
+    nbD2: new Float64Array(k),
+    nbKey: new Uint32Array(k),
+    stats: {
+      candidatesChecked: 0,
+      neighborsAccepted: 0,
+      collisionFallbacks: 0,
+      totalCollisionFallbacks: 0,
+      arrived: new Int32Array(slots),
+      arrivalTickSum: new Float64Array(slots),
+      firstArrivalTick: new Int32Array(slots),
+      lastArrivalTick: new Int32Array(slots),
+    },
   };
+}
+
+/** Clears per-match counters (used by resetMatch). */
+export function resetStats(stats: SimStats): void {
+  stats.candidatesChecked = 0;
+  stats.neighborsAccepted = 0;
+  stats.collisionFallbacks = 0;
+  stats.totalCollisionFallbacks = 0;
+  stats.arrived.fill(0);
+  stats.arrivalTickSum.fill(0);
+  stats.firstArrivalTick.fill(-1);
+  stats.lastArrivalTick.fill(-1);
 }

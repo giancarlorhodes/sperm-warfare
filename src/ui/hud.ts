@@ -6,6 +6,8 @@ import './hud.css';
  */
 export interface Hud {
   showError(message: string): void;
+  /** One-line status text (interim; the full stats panel arrives in Phase 1B.4). */
+  setStatus(text: string): void;
 }
 
 export function createHud(root: HTMLElement, buildId: string): Hud {
@@ -16,9 +18,14 @@ export function createHud(root: HTMLElement, buildId: string): Hud {
   const build = document.createElement('div');
   build.className = 'muted';
   build.textContent = `build ${buildId}`;
-  root.append(title, build);
+  const status = document.createElement('div');
+  status.className = 'muted';
+  root.append(title, build, status);
 
   return {
+    setStatus(text) {
+      if (status.textContent !== text) status.textContent = text;
+    },
     showError(message) {
       const el = document.createElement('div');
       el.className = 'error';
