@@ -1,13 +1,14 @@
 /**
  * Headless simulation benchmark (Node, V8). Run with `npm run bench`.
  *
- * 1. Tick cost: scenarios open / bottleneck / egg at 1k, 5k and 10k per side,
+ * 1. Tick cost: scenarios open / bottleneck / egg / orbit at 1k, 5k and 10k per side,
  *    fixed sizing (like-for-like) and scaled sizing (what the game uses).
  *    60 warm-up ticks, then 300 measured ticks. Reports p50 / p95 / max tick
  *    ms, mean separation candidates and accepted neighbours per tick, and
  *    collision fallbacks.
- * 2. Route timing: the default match raced to completion; arrival times and
- *    congestion per team and lane.
+ * 2. Route timing: the default match raced to completion; arrival times,
+ *    congestion per team and lane, and orbit / absorption totals.
+ * 3. Reset cost: resetMatch (buffer reuse) after a full race, 50 times.
  *
  * Optional args: `--quick` (1k only), `--ticks=N`.
  * Measurements only: no targets are asserted here.
@@ -20,6 +21,7 @@ import type { PresetName, Sizing } from '../src/config/presets';
 import {
   arrivedCount,
   createMatch,
+  resetMatch,
   routeLength,
   step,
   STATE_SWIMMING,
@@ -75,6 +77,8 @@ function runTickBench(scenario: ScenarioName, preset: PresetName, sizing: Sizing
       `cand/unit ${(candidates / Math.max(1, swimmingSum)).toFixed(1).padStart(5)}`,
       `fallbacks ${world.stats.totalCollisionFallbacks}`,
       `arrived ${arrived}`,
+      `orbit ${world.stats.orbiting[0] + world.stats.orbiting[1]}`,
+      `absorbed ${world.stats.absorbed[0] + world.stats.absorbed[1]}`,
     ].join('  '),
   );
 }
@@ -100,8 +104,13 @@ function runRouteTiming(): void {
   }
   const maxTicks = 180 * config.sim.tickRate;
   let t = 0;
+  let firstTick = -1;
+  let tick90 = -1;
   for (; t < maxTicks; t++) {
     step(world);
+    const done = arrivedCount(world, TEAM_BLUE) + arrivedCount(world, TEAM_RED);
+    if (firstTick < 0 && done > 0) firstTick = world.tick;
+    if (tick90 < 0 && done >= 0.9 * world.capacity) tick90 = world.tick;
     for (let i = 0; i < world.capacity; i++) {
       if (world.state[i] !== STATE_SWIMMING) continue;
       const s = world.team[i] * LANE_COUNT + world.lane[i];
@@ -114,6 +123,11 @@ function runRouteTiming(): void {
   console.log(
     `\nRoute timing: preset ${config.preset} (${config.perTeam}/side, ${config.sizing}), seed ${SEED}; ` +
       `all arrived after ${((t + 1) / rate).toFixed(1)} s simulated; fallbacks ${world.stats.totalCollisionFallbacks}`,
+  );
+  console.log(
+    `first arrival ${(firstTick / rate).toFixed(1)} s; 90% arrived ${(tick90 / rate).toFixed(1)} s; ` +
+      `orbiting ${world.stats.orbiting[0]} / ${world.stats.orbiting[1]}, ` +
+      `absorbed ${world.stats.absorbed[0]} / ${world.stats.absorbed[1]} (blue / red)`,
   );
   const st = world.stats;
   for (const team of [TEAM_BLUE, TEAM_RED]) {
@@ -139,6 +153,25 @@ function runRouteTiming(): void {
   }
 }
 
+function runResetBench(): void {
+  for (const preset of presets) {
+    const config = buildMatchConfig(preset);
+    const world = createMatch(config, SEED);
+    const times = new Float64Array(50);
+    for (let k = 0; k < 50; k++) {
+      for (let t = 0; t < 30; t++) step(world);
+      const t0 = performance.now();
+      resetMatch(world, SEED + k);
+      times[k] = performance.now() - t0;
+    }
+    times.sort();
+    console.log(
+      `reset ${preset.padEnd(6)} ${(config.perTeam / 1000).toFixed(0)}k/side scaled  ` +
+        `50 resets: p50 ${pct(times, 50).toFixed(2)} ms  max ${times[49].toFixed(2)} ms`,
+    );
+  }
+}
+
 console.log(
   `Sperm Warfare sim bench — node ${process.version}, ${process.platform}/${process.arch}, ${cpus()[0]?.model ?? 'unknown CPU'}`,
 );
@@ -147,9 +180,11 @@ console.log(
 );
 const presets: PresetName[] = quick ? ['small'] : ['small', 'medium', 'large'];
 for (const sizing of ['fixed', 'scaled'] as Sizing[]) {
-  for (const scenario of ['open', 'bottleneck', 'egg'] as ScenarioName[]) {
+  for (const scenario of ['open', 'bottleneck', 'egg', 'orbit'] as ScenarioName[]) {
     for (const preset of presets) runTickBench(scenario, preset, sizing);
   }
   console.log('');
 }
 runRouteTiming();
+console.log('');
+runResetBench();

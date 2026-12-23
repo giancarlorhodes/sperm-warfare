@@ -43,13 +43,12 @@ export const ARENA = {
     y: 420,
     /** Visible cell body. */
     radius: 120,
-    /** Outer membrane (zona pellucida); arrival is measured from here. */
-    membraneRadius: 165,
     /**
-     * Interim (Phase 1B.2) arrival: a racer within membraneRadius + arrivalMargin
-     * is absorbed (removed from movement). Phase 1B.4 adds orbit bands.
+     * Outer membrane (zona pellucida). The demonstration arrival zone extends
+     * outwards from here (see config/arrival.ts); the future competitive rule
+     * will use the membrane itself.
      */
-    arrivalMargin: 20,
+    membraneRadius: 165,
   },
 
   /**

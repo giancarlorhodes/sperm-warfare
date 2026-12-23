@@ -1,36 +1,668 @@
 import './hud.css';
+import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '../config/demo';
+import { PRESETS, type PresetName } from '../config/presets';
+import type { RenderQualityName } from '../config/render';
+import { parseSeed } from '../config/url';
+import { defaultSettings, type DemoSettings } from '../app/settings';
 
 /**
- * Minimal DOM HUD. Later phases add counts, FPS and tick timings, updated at a
- * throttled rate (~5 Hz) to avoid per-frame layout work.
+ * Player-facing HUD (plain DOM + CSS, no framework).
+ *
+ * - Every element is created once. update() runs at ~4 Hz and only writes
+ *   text or attributes that actually changed, so normal frames cause no DOM
+ *   allocation or layout work.
+ * - The HUD reads a view model; it never touches the world. User intent goes
+ *   out through the `on*` callbacks (the app decides what they do).
+ * - Top and bottom bars reserve screen space: insets() reports their heights
+ *   so the renderer fits the arena between them instead of underneath.
  */
-export interface Hud {
-  showError(message: string): void;
-  /** One-line status text (interim; the full stats panel arrives in Phase 1B.4). */
-  setStatus(text: string): void;
+export type UiAction =
+  | 'togglePause'
+  | 'restart'
+  | 'newSeed'
+  | 'toggleSettings'
+  | 'toggleHelp'
+  | 'toggleDebug'
+  | 'toggleFullscreen';
+
+export type DemoStatus = 'running' | 'paused' | 'observing' | 'complete';
+
+export interface TeamView {
+  population: number;
+  swimming: number;
+  arrived: number;
 }
 
-export function createHud(root: HTMLElement, buildId: string): Hud {
-  root.replaceChildren();
-  const title = document.createElement('div');
-  title.className = 'title';
-  title.textContent = 'Sperm Warfare';
-  const build = document.createElement('div');
-  build.className = 'muted';
-  build.textContent = `build ${buildId}`;
-  const status = document.createElement('div');
-  status.className = 'muted';
-  root.append(title, build, status);
+export interface HudModel {
+  teams: [TeamView, TeamView];
+  /** Elapsed simulated seconds. */
+  elapsed: number;
+  speed: PlaybackSpeed;
+  status: DemoStatus;
+  /** Seconds until the automatic restart, or null. */
+  countdown: number | null;
+  seed: number;
+}
 
+export interface DebugModel {
+  buildId: string;
+  seed: number;
+  preset: PresetName;
+  quality: RenderQualityName;
+  totalUnits: number;
+  swimming: number;
+  orbiting: number;
+  absorbed: number;
+  fps: number;
+  tickRate: number;
+  tickAvg: number;
+  tickP95: number;
+  renderP95: number;
+  dropped: number;
+  fallbacks: number;
+}
+
+export interface HudCallbacks {
+  onAction(action: UiAction): void;
+  onSpeed(speed: PlaybackSpeed): void;
+  /** The settings panel was opened (true) or closed (false). */
+  onSettingsOpen(open: boolean): void;
+  onApplySettings(next: DemoSettings): void;
+  /** Generates a fresh seed for the settings draft. */
+  randomSeed(): number;
+}
+
+export interface Hud {
+  update(model: HudModel): void;
+  updateDebug(model: DebugModel): void;
+  setDebugVisible(visible: boolean): void;
+  readonly debugVisible: boolean;
+  openSettings(current: DemoSettings): void;
+  closeSettings(): void;
+  readonly settingsOpen: boolean;
+  setHelpVisible(visible: boolean): void;
+  readonly helpVisible: boolean;
+  /** Closes the topmost open panel. Returns false if nothing was open. */
+  closeTop(): boolean;
+  /** Heights (CSS px) of the top and bottom bars. */
+  insets(): { top: number; bottom: number };
+  showError(message: string): void;
+}
+
+const TEAM_NAMES = ['Cyan', 'Amber'] as const;
+const PRESET_LABELS: Record<PresetName, [string, string]> = {
+  small: ['1,000', 'Default'],
+  medium: ['5,000', 'Experimental'],
+  large: ['10,000', 'Experimental'],
+};
+const STATUS_TEXT: Record<DemoStatus, string> = {
+  running: 'Running',
+  paused: 'Paused',
+  observing: 'Observing',
+  complete: 'Cycle complete',
+};
+
+type Attrs = Record<string, string>;
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = '',
+  text = '',
+  attrs: Attrs = {},
+): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text) e.textContent = text;
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+
+/** Text node writer that skips unchanged values. */
+function setText(e: HTMLElement, text: string): void {
+  if (e.textContent !== text) e.textContent = text;
+}
+
+function fmtInt(n: number): string {
+  return n.toLocaleString('en-US');
+}
+
+function fmtTime(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds - m * 60;
+  return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
+}
+
+function fmtSpeed(s: number): string {
+  return `${s}×`;
+}
+
+export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
+  root.replaceChildren();
+  root.classList.add('hud');
+
+  // ---------------------------------------------------------------- top bar
+  const top = el('header', 'hud-top');
+  const teamEls = TEAM_NAMES.map((name, t) => {
+    const panel = el('section', `team team-${t}`, '', { 'aria-label': `${name} army` });
+    const head = el('div', 'team-head');
+    head.append(
+      el('span', 'team-dot', '', { 'aria-hidden': 'true' }),
+      el('span', 'team-name', name),
+    );
+    const pop = el('span', 'team-pop num');
+    head.append(pop);
+    const stats = el('div', 'team-stats');
+    const swim = el('span', 'num');
+    const arr = el('span', 'num');
+    const s1 = el('span', 'stat', '', { title: 'Racers still swimming towards the egg' });
+    s1.append(el('span', 'label', 'Swimming '), swim);
+    const s2 = el('span', 'stat', '', {
+      title: 'Racers that reached the egg (orbiting or absorbed)',
+    });
+    s2.append(el('span', 'label', 'Arrived '), arr);
+    stats.append(s1, s2);
+    const bar = el('div', 'team-bar', '', { 'aria-hidden': 'true' });
+    const fill = el('div', 'team-bar-fill');
+    bar.append(fill);
+    panel.append(head, stats, bar);
+    return { panel, pop, swim, arr, fill, lastFill: -1 };
+  });
+  const center = el('div', 'hud-center');
+  const title = el('h1', 'title', 'Sperm Warfare');
+  const meta = el('div', 'meta');
+  const mode = el('span', 'mode', 'Simulation', { title: 'Autonomous simulation mode' });
+  const time = el('span', 'time num', '0:00.0', { title: 'Elapsed simulated time' });
+  const speedChip = el('span', 'speed num', '1×', { title: 'Simulation speed' });
+  meta.append(mode, time, speedChip);
+  const status = el('div', 'status', 'Running', { role: 'status', 'aria-live': 'polite' });
+  center.append(title, meta, status);
+  top.append(teamEls[0].panel, center, teamEls[1].panel);
+
+  // ------------------------------------------------------------- bottom bar
+  const bottom = el('nav', 'hud-bottom', '', { 'aria-label': 'Simulation controls' });
+  const button = (
+    label: string,
+    icon: string,
+    key: string,
+    action: UiAction,
+  ): HTMLButtonElement => {
+    const b = el('button', 'ctl', '', {
+      type: 'button',
+      'aria-label': label,
+      title: `${label} (${key})`,
+    });
+    b.append(el('span', 'icon', icon, { 'aria-hidden': 'true' }), el('span', 'ctl-label', label));
+    b.addEventListener('click', () => cb.onAction(action));
+    return b;
+  };
+  const pauseBtn = button('Pause', '❚❚', 'Space', 'togglePause');
+  const restartBtn = button('Restart', '↺', 'R', 'restart');
+  const newSeedBtn = button('New seed', '⟳', 'N', 'newSeed');
+  const speedGroup = el('div', 'speeds', '', {
+    role: 'radiogroup',
+    'aria-label': 'Simulation speed',
+  });
+  const speedBtns = PLAYBACK_SPEEDS.map((s) => {
+    const b = el('button', 'speed-btn num', fmtSpeed(s), {
+      type: 'button',
+      role: 'radio',
+      'aria-checked': 'false',
+      tabindex: '-1',
+      'aria-label': `Speed ${s} times`,
+      title: `Simulation speed ${fmtSpeed(s)}`,
+    });
+    b.addEventListener('click', () => cb.onSpeed(s));
+    speedGroup.append(b);
+    return b;
+  });
+  // Radio group keyboard pattern: one tab stop (the checked speed), arrow keys
+  // / Home / End move the selection and focus.
+  speedGroup.addEventListener('keydown', (e) => {
+    const k = speedBtns.indexOf(document.activeElement as HTMLButtonElement);
+    if (k < 0) return;
+    const last = speedBtns.length - 1;
+    const next =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown'
+        ? (k + 1) % speedBtns.length
+        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+          ? (k + last) % speedBtns.length
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? last
+              : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    cb.onSpeed(PLAYBACK_SPEEDS[next]);
+    speedBtns[next].focus();
+  });
+  const settingsBtn = button('Settings', '⚙', 'S', 'toggleSettings');
+  const helpBtn = button('Help', '?', 'H', 'toggleHelp');
+  const fullBtn = button('Fullscreen', '⛶', 'F', 'toggleFullscreen');
+  const sep = (): HTMLElement => el('span', 'sep', '', { 'aria-hidden': 'true' });
+  bottom.append(
+    pauseBtn,
+    restartBtn,
+    newSeedBtn,
+    sep(),
+    speedGroup,
+    sep(),
+    settingsBtn,
+    helpBtn,
+    fullBtn,
+  );
+  if (!document.fullscreenEnabled) fullBtn.hidden = true;
+
+  // --------------------------------------------------------- debug overlay
+  const debug = el('aside', 'debug', '', { 'aria-label': 'Developer statistics' });
+  debug.hidden = true;
+  const debugRows: Record<keyof DebugModel, HTMLElement> = {} as Record<
+    keyof DebugModel,
+    HTMLElement
+  >;
+  const debugLabels: [keyof DebugModel, string][] = [
+    ['buildId', 'build'],
+    ['seed', 'seed'],
+    ['preset', 'preset'],
+    ['quality', 'quality'],
+    ['totalUnits', 'units'],
+    ['swimming', 'swimming'],
+    ['orbiting', 'orbiting'],
+    ['absorbed', 'absorbed'],
+    ['fps', 'fps'],
+    ['tickRate', 'ticks/s'],
+    ['tickAvg', 'tick avg'],
+    ['tickP95', 'tick p95'],
+    ['renderP95', 'render cpu p95'],
+    ['dropped', 'dropped ticks'],
+    ['fallbacks', 'collision fallbacks'],
+  ];
+  const dl = el('dl');
+  for (const [key, label] of debugLabels) {
+    const v = el('dd', 'num');
+    dl.append(el('dt', '', label), v);
+    debugRows[key] = v;
+  }
+  debug.append(el('div', 'panel-title', 'Developer · D to hide'), dl);
+
+  // ------------------------------------------------------------- dialogs
+  const makeDialog = (id: string, label: string): { box: HTMLElement; body: HTMLElement } => {
+    const box = el('div', `dialog ${id}`, '', {
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': `${id}-title`,
+    });
+    box.hidden = true;
+    const head = el('div', 'dialog-head');
+    head.append(el('h2', '', label, { id: `${id}-title` }));
+    const close = el('button', 'close', '×', { type: 'button', 'aria-label': `Close ${label}` });
+    head.append(close);
+    const body = el('div', 'dialog-body');
+    box.append(head, body);
+    // Keep keyboard focus inside the open dialog (Tab / Shift+Tab wrap).
+    box.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const focusable = Array.from(
+        box.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((x) => x.offsetParent !== null);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const lastEl = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        lastEl.focus();
+      } else if (!e.shiftKey && document.activeElement === lastEl) {
+        e.preventDefault();
+        first.focus();
+      }
+    });
+    return { box, body };
+  };
+
+  // Help
+  const help = makeDialog('help', 'How it works');
+  help.body.innerHTML = HELP_HTML;
+  help.box.querySelector('.close')!.addEventListener('click', () => setHelp(false));
+
+  // Settings
+  const settings = makeDialog('settings', 'Settings');
+  settings.box.querySelector('.close')!.addEventListener('click', () => closeSettings());
+  const form = el('form', 'settings-form', '', { novalidate: '' });
+  settings.body.append(form);
+
+  const radioGroup = <T extends string>(
+    name: string,
+    legend: string,
+    note: string,
+    items: [T, string, string][],
+  ): HTMLFieldSetElement => {
+    const fs = el('fieldset');
+    const lg = el('legend', '', legend);
+    if (note) lg.append(el('span', 'restart-note', note));
+    fs.append(lg);
+    for (const [value, label, hint] of items) {
+      const lab = el('label', 'choice');
+      const input = el('input', '', '', { type: 'radio', name, value });
+      lab.append(input, el('span', 'choice-label', label));
+      if (hint) lab.append(el('span', `hint ${hint === 'Experimental' ? 'warn' : ''}`, hint));
+      fs.append(lab);
+    }
+    return fs;
+  };
+  const checkbox = (name: string, label: string, hint = ''): HTMLLabelElement => {
+    const lab = el('label', 'check');
+    lab.append(el('input', '', '', { type: 'checkbox', name }), el('span', '', label));
+    if (hint) lab.append(el('span', 'hint', hint));
+    return lab;
+  };
+
+  const popFs = radioGroup<PresetName>(
+    'preset',
+    'Population per army',
+    '↻ restarts',
+    (Object.keys(PRESETS) as PresetName[]).map((p) => [
+      p,
+      PRESET_LABELS[p][0],
+      PRESET_LABELS[p][1],
+    ]),
+  );
+  popFs.append(
+    el(
+      'p',
+      'fine',
+      'Experimental sizes may run below 60 FPS: they do not yet meet the performance targets.',
+    ),
+  );
+  const qualFs = radioGroup<RenderQualityName>('quality', 'Rendering quality', '', [
+    ['high', 'High', ''],
+    ['low', 'Low', 'Faster'],
+  ]);
+  const speedFs = radioGroup<string>(
+    'speed',
+    'Simulation speed',
+    '',
+    PLAYBACK_SPEEDS.map((s) => [String(s), fmtSpeed(s), s === 1 ? 'Default' : '']),
+  );
+  speedFs.classList.add('inline');
+
+  const seedFs = el('fieldset');
+  const seedLegend = el('legend', '', 'Seed');
+  seedLegend.append(el('span', 'restart-note', '↻ restarts'));
+  const seedRow = el('div', 'seed-row');
+  const seedInput = el('input', 'num', '', {
+    type: 'text',
+    name: 'seed',
+    inputmode: 'numeric',
+    autocomplete: 'off',
+    spellcheck: 'false',
+    'aria-label': 'Simulation seed',
+    'aria-describedby': 'seed-error',
+  });
+  const seedGen = el('button', 'small', 'Generate', { type: 'button' });
+  seedRow.append(seedInput, seedGen);
+  const seedError = el('p', 'error-text', '', { id: 'seed-error', 'aria-live': 'polite' });
+  seedFs.append(
+    seedLegend,
+    seedRow,
+    seedError,
+    el('p', 'fine', 'The same seed and settings always replay the same simulation.'),
+  );
+
+  const optFs = el('fieldset');
+  optFs.append(
+    el('legend', '', 'Options'),
+    checkbox('autoRestart', 'Automatic demonstration restart', 'next seed'),
+    checkbox('showLanes', 'Show navigation guides'),
+    checkbox('showStats', 'Show developer statistics'),
+  );
+
+  const actions = el('div', 'dialog-actions');
+  const restoreBtn = el('button', 'small ghost', 'Restore defaults', { type: 'button' });
+  const cancelBtn = el('button', 'small ghost', 'Cancel', { type: 'button' });
+  const applyBtn = el('button', 'small primary', 'Apply', { type: 'submit' });
+  const applyNote = el('span', 'apply-note', '', { 'aria-live': 'polite' });
+  actions.append(restoreBtn, applyNote, cancelBtn, applyBtn);
+  form.append(popFs, qualFs, speedFs, seedFs, optFs, actions);
+
+  const field = (name: string): RadioNodeList | HTMLInputElement =>
+    form.elements.namedItem(name) as RadioNodeList | HTMLInputElement;
+  let baseline: DemoSettings = defaultSettings();
+  const writeForm = (s: DemoSettings): void => {
+    (field('preset') as RadioNodeList).value = s.preset;
+    (field('quality') as RadioNodeList).value = s.quality;
+    (field('speed') as RadioNodeList).value = String(s.speed);
+    seedInput.value = String(s.seed);
+    (field('autoRestart') as HTMLInputElement).checked = s.autoRestart;
+    (field('showLanes') as HTMLInputElement).checked = s.showLanes;
+    (field('showStats') as HTMLInputElement).checked = s.showStats;
+    refreshForm();
+  };
+  /** Reads the draft; null if the seed is invalid. */
+  const readForm = (): DemoSettings | null => {
+    const seed = parseSeed(seedInput.value);
+    if (seed === null) return null;
+    const speed = Number((field('speed') as RadioNodeList).value) as PlaybackSpeed;
+    return {
+      preset: (field('preset') as RadioNodeList).value as PresetName,
+      quality: (field('quality') as RadioNodeList).value as RenderQualityName,
+      speed,
+      autoRestart: (field('autoRestart') as HTMLInputElement).checked,
+      seed,
+      showLanes: (field('showLanes') as HTMLInputElement).checked,
+      showStats: (field('showStats') as HTMLInputElement).checked,
+    };
+  };
+  const refreshForm = (): void => {
+    const draft = readForm();
+    setText(seedError, draft ? '' : 'Enter a whole number from 0 to 4,294,967,295.');
+    seedInput.setAttribute('aria-invalid', draft ? 'false' : 'true');
+    applyBtn.disabled = draft === null;
+    let note = '';
+    if (draft) {
+      if (draft.preset !== baseline.preset || draft.seed !== baseline.seed) {
+        note = 'Apply restarts the simulation';
+      } else if (draft.quality !== baseline.quality) note = 'Apply rebuilds the visuals';
+    }
+    setText(applyNote, note);
+  };
+  form.addEventListener('input', refreshForm);
+  form.addEventListener('change', refreshForm);
+  seedGen.addEventListener('click', () => {
+    seedInput.value = String(cb.randomSeed());
+    refreshForm();
+  });
+  restoreBtn.addEventListener('click', () => writeForm(defaultSettings()));
+  cancelBtn.addEventListener('click', () => closeSettings());
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const draft = readForm();
+    if (!draft) return;
+    closeSettings();
+    cb.onApplySettings(draft);
+  });
+
+  // ---------------------------------------------------------------- error
+  const errorBox = el('div', 'fatal', '', { role: 'alert' });
+  errorBox.hidden = true;
+
+  root.append(top, bottom, debug, help.box, settings.box, errorBox);
+
+  // ------------------------------------------------------------ behaviour
+  let opener: HTMLElement | null = null;
+  let settingsOpen = false;
+  let helpOpen = false;
+  const remember = (): void => {
+    opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  };
+  const restoreFocus = (): void => {
+    if (opener && document.contains(opener)) opener.focus();
+    opener = null;
+  };
+
+  function setHelp(visible: boolean): void {
+    if (visible === helpOpen) return;
+    if (visible && settingsOpen) closeSettings();
+    helpOpen = visible;
+    help.box.hidden = !visible;
+    helpBtn.setAttribute('aria-pressed', String(visible));
+    if (visible) {
+      remember();
+      (help.box.querySelector('.close') as HTMLElement).focus();
+    } else restoreFocus();
+  }
+
+  function openSettings(current: DemoSettings): void {
+    if (settingsOpen) return;
+    if (helpOpen) setHelp(false);
+    baseline = current;
+    writeForm(current);
+    settingsOpen = true;
+    settings.box.hidden = false;
+    settingsBtn.setAttribute('aria-pressed', 'true');
+    remember();
+    form.querySelector<HTMLInputElement>('input:checked')?.focus();
+    cb.onSettingsOpen(true);
+  }
+
+  function closeSettings(): void {
+    if (!settingsOpen) return;
+    settingsOpen = false;
+    settings.box.hidden = true;
+    settingsBtn.setAttribute('aria-pressed', 'false');
+    restoreFocus();
+    cb.onSettingsOpen(false);
+  }
+
+  let lastPaused: boolean | null = null;
+  let lastSpeed = -1;
   return {
-    setStatus(text) {
-      if (status.textContent !== text) status.textContent = text;
+    update(m) {
+      for (let t = 0; t < 2; t++) {
+        const v = m.teams[t];
+        const e = teamEls[t];
+        setText(e.pop, fmtInt(v.population));
+        setText(e.swim, fmtInt(v.swimming));
+        setText(e.arr, fmtInt(v.arrived));
+        const f = v.population > 0 ? Math.round((v.arrived / v.population) * 1000) / 10 : 0;
+        if (f !== e.lastFill) {
+          e.lastFill = f;
+          e.fill.style.transform = `scaleX(${f / 100})`;
+        }
+      }
+      setText(time, fmtTime(m.elapsed));
+      setText(speedChip, fmtSpeed(m.speed));
+      let s = STATUS_TEXT[m.status];
+      if (m.status === 'observing' && m.countdown !== null) {
+        s = `Restarting in ${Math.ceil(m.countdown)} s`;
+      } else if (m.status === 'paused' && m.countdown !== null) {
+        s = `Paused · restart in ${Math.ceil(m.countdown)} s`;
+      }
+      setText(status, s);
+      if (status.dataset.state !== m.status) status.dataset.state = m.status;
+      const paused = m.status === 'paused';
+      if (paused !== lastPaused) {
+        lastPaused = paused;
+        const label = paused ? 'Resume' : 'Pause';
+        setText(pauseBtn.querySelector('.icon') as HTMLElement, paused ? '▶' : '❚❚');
+        setText(pauseBtn.querySelector('.ctl-label') as HTMLElement, label);
+        pauseBtn.setAttribute('aria-label', label);
+        pauseBtn.title = `${label} (Space)`;
+        pauseBtn.classList.toggle('active', paused);
+      }
+      if (m.speed !== lastSpeed) {
+        lastSpeed = m.speed;
+        PLAYBACK_SPEEDS.forEach((sp, k) => {
+          speedBtns[k].setAttribute('aria-checked', String(sp === m.speed));
+          speedBtns[k].tabIndex = sp === m.speed ? 0 : -1;
+        });
+      }
+    },
+    updateDebug(m) {
+      if (debug.hidden) return;
+      const f = (n: number): string => n.toFixed(2);
+      const text: Record<keyof DebugModel, string> = {
+        buildId: m.buildId,
+        seed: String(m.seed),
+        preset: `${m.preset} (${fmtInt(PRESETS[m.preset].perTeam)}/army)`,
+        quality: m.quality,
+        totalUnits: fmtInt(m.totalUnits),
+        swimming: fmtInt(m.swimming),
+        orbiting: fmtInt(m.orbiting),
+        absorbed: fmtInt(m.absorbed),
+        fps: m.fps.toFixed(0),
+        tickRate: m.tickRate.toFixed(1),
+        tickAvg: `${f(m.tickAvg)} ms`,
+        tickP95: `${f(m.tickP95)} ms`,
+        renderP95: `${f(m.renderP95)} ms`,
+        dropped: fmtInt(m.dropped),
+        fallbacks: fmtInt(m.fallbacks),
+      };
+      for (const [key] of debugLabels) setText(debugRows[key], text[key]);
+    },
+    setDebugVisible(visible) {
+      debug.hidden = !visible;
+    },
+    get debugVisible() {
+      return !debug.hidden;
+    },
+    openSettings,
+    closeSettings,
+    get settingsOpen() {
+      return settingsOpen;
+    },
+    setHelpVisible: setHelp,
+    get helpVisible() {
+      return helpOpen;
+    },
+    closeTop() {
+      if (settingsOpen) {
+        closeSettings();
+        return true;
+      }
+      if (helpOpen) {
+        setHelp(false);
+        return true;
+      }
+      return false;
+    },
+    insets() {
+      return { top: top.getBoundingClientRect().bottom, bottom: bottom.offsetHeight + 16 };
     },
     showError(message) {
-      const el = document.createElement('div');
-      el.className = 'error';
-      el.textContent = message;
-      root.append(el);
+      errorBox.textContent = message;
+      errorBox.hidden = false;
     },
   };
 }
+
+const HELP_HTML = `
+<p class="lead"><strong>Sperm Warfare</strong> · Current mode: <strong>Autonomous Simulation</strong></p>
+<p>Watch two competing populations navigate a microscopic environment towards a single egg.
+Nothing is controlled by you yet: every swimmer steers itself.</p>
+<h3>What you are seeing</h3>
+<ul>
+  <li><span class="sw sw-0"></span><strong>Cyan</strong> starts lower left, <span class="sw sw-1"></span><strong>Amber</strong> lower right. The battlefield is an exact mirror, so neither side has a head start.</li>
+  <li>Half of each army takes the short, narrow <strong>central channel</strong> between the two tissue lobes, where both armies meet and crowd together. The other half takes its own longer, wider <strong>outer flank</strong>.</li>
+  <li>Swimmers navigate on their own, keep their distance from each other and slide around the tissue.</li>
+  <li>On reaching the egg, swimmers join the <strong>orbit bands</strong>: Cyan circles clockwise, Amber counter-clockwise.</li>
+  <li>When an army's share of the bands is full, its later arrivals are <strong>absorbed</strong>: they fade into the egg and still count as arrived.</li>
+  <li>When 90% have arrived (or after 90 s), the demonstration pauses to observe for a few seconds and then restarts with the next seed.</li>
+</ul>
+<h3>Controls</h3>
+<table class="keys">
+  <tr><td><kbd>Space</kbd></td><td>Pause / resume</td></tr>
+  <tr><td><kbd>R</kbd></td><td>Restart with the same seed</td></tr>
+  <tr><td><kbd>N</kbd></td><td>New simulation with a new seed</td></tr>
+  <tr><td><kbd>S</kbd></td><td>Settings: population, quality, speed, seed</td></tr>
+  <tr><td><kbd>H</kbd> or <kbd>?</kbd></td><td>This help</td></tr>
+  <tr><td><kbd>D</kbd></td><td>Developer statistics</td></tr>
+  <tr><td><kbd>F</kbd></td><td>Fullscreen</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Close panels</td></tr>
+</table>
+<p>The buttons along the bottom do the same with the mouse. Speed (0.25× to 2×) changes how fast simulated time passes, not how the swimmers behave: the same seed always plays out the same way.</p>
+<p>Larger populations (5,000 and 10,000 per army) are <strong>experimental</strong> and may not run smoothly.</p>
+<h3>Coming next</h3>
+<p class="fine">Direct army control (selecting and moving your swimmers), camera zoom and pan, combat and competitive win/lose conditions are upcoming features. They are <strong>not</strong> available yet.</p>
+`;

@@ -73,7 +73,7 @@ describe('waypoint navigation', () => {
   });
 });
 
-describe('full race to the egg (interim absorption)', () => {
+describe('full race to the egg (orbit bands with absorption overflow)', () => {
   const config = buildMatchConfig('small', 'fixed', { perTeam: 150 });
   const w = createMatch(config, 6);
   const maxTicks = 60 * config.sim.tickRate;
@@ -103,7 +103,7 @@ describe('full race to the egg (interim absorption)', () => {
     }
   });
 
-  it('removes absorbed units from movement and the grid', () => {
+  it('removes absorbed (overflow) units from movement and the grid', () => {
     let absorbed = 0;
     for (let i = 0; i < w.capacity; i++) {
       if (w.state[i] !== STATE_ABSORBED) continue;

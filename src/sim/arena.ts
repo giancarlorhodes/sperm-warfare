@@ -3,6 +3,7 @@
  * and provides clearance queries. Built once per match; never allocated in a tick.
  */
 import { LANE_COUNT, type ARENA, type RectDef, type WaypointDef } from '../config/arena';
+import { ARRIVAL, type ArrivalConfig } from '../config/arrival';
 
 export const TEAM_BLUE = 0;
 export const TEAM_RED = 1;
@@ -36,8 +37,13 @@ export interface Arena {
   readonly lobes: readonly (readonly [number, number])[];
   /** Bounding box of each lobe: [minX, minY, maxX, maxY] (for cheap culling). */
   readonly lobeBounds: readonly (readonly [number, number, number, number])[];
-  /** Interim arrival radius around the egg centre (membrane + arrivalMargin). */
+  /**
+   * Outer edge of the demonstration arrival zone around the egg centre:
+   * membraneRadius + orbitBands * bandSpacing. Not a victory radius.
+   */
   readonly arrivalRadius: number;
+  /** Centre-line radius of each orbit band, innermost first. */
+  readonly bandRadius: Float64Array;
   /** lanes[team][lane] = waypoints, ending at the egg centre. */
   readonly lanes: readonly (readonly (readonly Waypoint[])[])[];
   readonly spawn: readonly RectDef[];
@@ -50,7 +56,7 @@ export function mirrorX(width: number, x: number): number {
   return width - x;
 }
 
-export function buildArena(cfg: ArenaConfig): Arena {
+export function buildArena(cfg: ArenaConfig, arrival: ArrivalConfig = ARRIVAL): Arena {
   const w = cfg.width;
   const lobe = cfg.leftLobe;
   const n = lobe.length;
@@ -94,6 +100,11 @@ export function buildArena(cfg: ArenaConfig): Arena {
     red.push(toLane(wps, redSpawn, true));
   }
 
+  const bandRadius = new Float64Array(arrival.orbitBands);
+  for (let b = 0; b < arrival.orbitBands; b++) {
+    bandRadius[b] = cfg.egg.membraneRadius + (b + 0.5) * arrival.bandSpacing;
+  }
+
   const bounds = (start: number, end: number): [number, number, number, number] => {
     let x0 = Infinity;
     let y0 = Infinity;
@@ -123,7 +134,8 @@ export function buildArena(cfg: ArenaConfig): Arena {
       [n, 2 * n],
     ],
     lobeBounds: [bounds(0, n), bounds(n, 2 * n)],
-    arrivalRadius: cfg.egg.membraneRadius + cfg.egg.arrivalMargin,
+    arrivalRadius: cfg.egg.membraneRadius + arrival.orbitBands * arrival.bandSpacing,
+    bandRadius,
     lanes: [blue, red],
     spawn: [s, redSpawn],
   };

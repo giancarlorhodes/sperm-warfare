@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LANE_CHANNEL, LANE_FLANK } from '../../src/config/arena';
 import { buildMatchConfig } from '../../src/config';
-import { createMatch, step, STATE_ABSORBED, type World } from '../../src/sim';
+import { createMatch, step, STATE_ABSORBED, STATE_ORBITING, type World } from '../../src/sim';
 import { isolate, placeUnit } from '../../bench/scenarios';
 
 function allFinite(w: World): boolean {
@@ -33,9 +33,12 @@ describe('numeric stability', () => {
     const last = lane.length - 1;
     w.laneOffset[0] = 0;
     placeUnit(w, 0, lane[last].x, lane[last].y, 0, -1, LANE_CHANNEL, last);
-    step(w);
+    // 1B.4: the unit arrives and joins an orbit band (there is free capacity),
+    // starting from radius 0 and easing outwards. (1B.2 absorbed it immediately.)
+    for (let t = 0; t < 30; t++) step(w);
     expect(allFinite(w)).toBe(true);
-    expect(w.state[0]).toBe(STATE_ABSORBED);
+    expect(w.state[0]).toBe(STATE_ORBITING);
+    expect(Number.isFinite(w.orbitR[0])).toBe(true);
   });
 
   it('handles a unit whose forces cancel exactly (keeps its heading)', () => {

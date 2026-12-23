@@ -50,7 +50,7 @@ Suggested starting mix is 60% Racers, 15% Blockers, 15% Hunters and 10% Guardian
 - A move order creates a **group**. The group shares one path through the waypoints. Each unit gets an individual **arrival slot**, its offset from the group centroid, compressed so the formation fits within a radius proportional to √n. Units go to their slots instead of piling onto one point.
 - A unit's order completes when it reaches its slot, or when it stalls beyond a configurable timeout.
 
-**Controls.** Drag to select friendly units. Right-click to move, H to hold, A to resume autonomous behavior. Wheel zooms around the cursor, middle-drag pans, Space pauses. Provide 0.5×, 1×, 2× and restart controls. Show selected composition, survivors, casualties and a clear match result. Hold allows attacks in reach without pursuit.
+**Controls.** Drag to select friendly units. Right-click to move, H to hold (conflicts with the 1B.4 help key; to be resolved in 1C), A to resume autonomous behavior. Wheel zooms around the cursor, middle-drag pans, Space pauses. Provide 0.5×, 1×, 2× and restart controls. Show selected composition, survivors, casualties and a clear match result. Hold allows attacks in reach without pursuit.
 
 Add energy and currents after the first combat test. Sprinting costs energy, drifting conserves it. Defer fog, staggered arrivals, immune hazards, extra roles, multiplayer, Android packaging and the evolutionary campaign. Later, campaign traits can supply match configuration without changing the simulation loop.
 
@@ -150,36 +150,114 @@ These are deferred until profiling or navigation complexity justifies them. The 
 - **GPU instancing** for the swarm. The renderer reaches units only through a swarm-layer interface fed from typed arrays.
 - **Flow fields** for many simultaneous destinations.
 
-### Egg arrival (temporary, Phase 1B; not victory)
+### Egg arrival: demonstration orbit bands (Phase 1B.4; not victory)
 
-- A Racer **arrives** when it reaches the outer edge of the arrival zone (`membraneRadius + orbitBands × bandSpacing`), so incoming swimmers never have to push through the halo.
-- Arrived Racers orbit in **orbit bands**, filling the inner bands first. Cyan orbits clockwise and amber counter-clockwise.
-- Arrived Racers yield to swimmers: separation is one-way.
-- When all bands are full, further arrivals are **absorbed**: they're removed from the grid and from movement, fade into the membrane, and still count as arrived.
+Implemented in `src/sim/arrival.ts`, configured in `src/config/arrival.ts`. This is a **demonstration arrival policy**, deliberately separate from the future competitive rule ("a living Racer touching the egg membrane wins", Phase 1C). The arrival radius below must not be reused as a victory radius. Victory will be a separate check against `membraneRadius`, so competitive rules need no change to movement or orbits.
 
-> **Phase 1B.2 interim:** orbit bands are not built yet. Every Racer that comes within `membraneRadius + arrivalMargin` is absorbed immediately and hidden by the renderer. Phase 1B.4 replaces this with the bands described above.
+- **States:** `SWIMMING` → `ORBITING` or `SWIMMING` → `ABSORBED`. Each transition happens once and is never reversed. The `alive` flag is unchanged (no combat semantics).
+- **Arrival:** a swimmer arrives when its centre is within `arrivalRadius = membraneRadius + orbitBands × bandSpacing` (165 + 4 × 18 = 237 wu). This is the zone's **outer** edge, so incoming swimmers never push through the halo.
+- **Bands:**
+  - Four bands, centred at `membraneRadius + (b + ½) × bandSpacing`.
+  - Capacity per band = ⌊2πr / (slotSpacing × racerScale)⌋, **split evenly between the teams**. At default sizing that's 166 orbit slots per team (332 total); 279 per team at 5k (scaled) and 372 at 10k.
+  - A team's arrivals fill its innermost band with room first.
+  - Because each team has its own quota, one team's arrivals can never take the other's slots, and processing units in ascending ID order (Blue first) cannot favour Blue. A test arrives mirror partners in the same tick with exactly one slot missing for each team.
+- **Orbit motion (kinematic):**
+  - Each orbiting unit stores a unit vector from the egg centre. Every tick it rotates by a small per-unit angle, using polynomial cos/sin (no trig). Cyan rotates clockwise on screen and amber counter-clockwise; mirror partners are exact mirror images.
+  - The radius eases from the entry point towards the unit's band (7% of the remaining gap per tick), and the orbit speed ramps up over 36 ticks, so there is no teleport and no sudden turn.
+  - The heading turns towards the direction of motion at the unit's normal turn rate.
+  - Organic variation comes from per-unit speed (±30%), a fixed radial offset (±0.32 band) and a slow radial wobble (value noise), all from the unit's noise key.
+- **No interference:**
+  - Orbiting units stay in the spatial grid, so they remain visible to future gameplay queries.
+  - **Separation sampling ignores every non-swimming unit**, so the halo never slows or deflects an incoming swimmer (tested: a swimmer reaches the zone on the same tick with and without a full halo). This is the "orbiters yield" rule in its simplest form.
+  - Every grid entry examined, including skipped orbiters, counts towards `separationCandidateCap`, so a swimmer next to halo cells packed with orbiters still scans a bounded number of entries (tested). The bench's candidate counters include these skipped entries.
+  - Orbiters have no pairwise interactions at all, so orbit cost is O(orbiting) with a fixed cap.
+  - The zone is open water (tested clear of obstacles and walls by a margin), so orbiters skip collision.
+- **Overflow absorption:** when a team's quota is full, the arrival becomes `ABSORBED`:
+  - speed 0, removed from the grid, skipped by every per-tick pass;
+  - its `arrivalTick` is recorded;
+  - the renderer moves it 60% of the way to the egg centre and fades it out over 1.2 simulated seconds (`RENDER.absorb`).
+- **Accounting (tested every tick):**
+  - per team, population = swimming + orbiting + absorbed;
+  - arrived = orbiting + absorbed;
+  - each unit is counted exactly once, and the per-lane arrival statistics are unchanged in meaning.
+- **State hash:**
+  - `hashWorld` keeps its Phase 1B.2 field list, so its pinned value (default seed, 300 ticks, before any arrival) still proves that pre-arrival navigation is unchanged.
+  - `hashArrival` fingerprints the orbit state and counters; determinism and reset tests check both.
+- **Measured effect on the default race** (seed 20261221, 1k/side):
+  - First arrival is at 13.4 s instead of 13.8 s, and the last at 41.0 s instead of 41.5 s, because the arrival zone is 52 wu larger.
+  - 90% have arrived by 33.7 s.
+  - At the end, 166 units orbit and 834 are absorbed per team, identical for both.
 
-### Demo mode, presets and URL parameters (outside the simulation)
+### Demonstration lifecycle, controls and settings (app layer, Phase 1B.4)
 
-- **Demo auto-restart** (`demo.autoRestart`, on by default). Once 90% of Racers have arrived, or after 90 simulated seconds, the app waits a 6-second observation period, then restarts with seed + 1. `resetMatch(world, seed)` reuses every buffer, so repeated restarts don't grow memory. It runs in the app layer, not in the sim.
-- **Presets:** `small` 1,000, `medium` 5,000 and `large` 10,000 per army.
-  - `scaled` sizing multiplies the racer body and interaction radii by `racerScale`, so large armies fit the arena. Use it for visual play.
-  - `fixed` sizing keeps scale-1 dimensions for like-for-like performance comparison. Benchmarks use it by default.
-  - Reported measurements always state which sizing was used.
-- **URL parameters:** `?preset=small|medium|large&seed=<0..4294967295>`, plus `debug=lanes`. They're validated by a pure parser, and invalid values fall back to the documented defaults with a console warning.
+None of this lives in `src/sim/`. The simulation remains a pure function of (config, seed, tick count).
+
+- **Playback speed** (0.25×, 0.5×, 1×, 2×):
+  - Speed scales how fast real time fills the fixed-step clock's accumulator, so how many **fixed 1/30 s ticks** run per second. The tick length and every velocity are unchanged, and the same seed and tick count give identical state at every speed (tested with irregular frame times).
+  - The catch-up cap scales with speed.
+  - Render animation time advances by real dt × speed, and by 0 while paused.
+- **Pause reasons** (`src/app/pause.ts`):
+  - The simulation runs only while none of `manual`, `hidden` (tab not visible) and `settings` (panel open) is active.
+  - A hidden tab can't override a manual pause, and closing settings returns to the previous state.
+  - Resuming resets the clock's frame time, so there is no catch-up burst. Phase 1C can let the player issue orders while `manual` is active.
+- **Lifecycle** (`src/app/lifecycle.ts`):
+  - `running` → `observing` when arrived ≥ 90% of the total population or simulated time ≥ 90 s.
+  - After 6 simulated seconds of observation, the app restarts with `nextSeed` = seed + 1, wrapping from 2³²−1 to 0. Orbits and late arrivals continue during observation.
+  - With auto-restart off, the cycle ends in `complete` and keeps running until the user restarts.
+  - Everything is counted in ticks, so pause and speed apply automatically.
+- **Restart and resources:**
+  - A normal restart calls `resetMatch` (same buffers), `swarm.reset` (re-seeds tail animation, clears fades), `clock.reset` (partial tick, frame history and the dropped-tick total), `lifecycle.reset` and clears the timing statistics.
+  - A **population** change creates a new world and new swarm particles but reuses the swimmer atlas.
+  - A **quality** change rebuilds the atlas and visual layers. It renders one frame with the new layers before destroying the old textures, so the GPU never samples freed textures.
+  - The Pixi application, ticker callback and DOM listeners are created once.
+  - Verified in the browser: 50 consecutive restarts leave the stage node count, HUD DOM node count and particle count unchanged, with +0.04 MiB heap. Six quality rebuilds leave the stage node count unchanged.
+- **Settings** (`src/app/settings.ts`):
+  - The panel edits a draft. Apply commits the whole draft; Cancel or Escape discards it.
+  - `diffSettings` decides what to do:
+    - population → new world and restart;
+    - seed → restart;
+    - quality → visual rebuild without a restart;
+    - speed, auto-restart, lane guides, statistics → live.
+- **URL parameters** (`src/config/url.ts`, pure):
+  - `preset`, `seed`, `quality`, `speed`, `debug=lanes,stats`, `autorestart`.
+  - Every value is checked against a closed set or range; there is no free population count, so a URL can never request an unbounded allocation.
+  - Invalid values fall back to the default with one console warning.
+  - The app keeps the address bar in sync (`history.replaceState`, defaults omitted), so a copied URL reproduces the current match.
+- **Keyboard** (`src/app/keys.ts`):
+  - Space, R, N, S, H or ?, D, F, Escape.
+  - Ignored while typing in a form field, with Ctrl/Cmd/Alt held, or on auto-repeat.
+  - Space on a focused button presses that button (standard keyboard activation) instead of toggling pause; letter shortcuts still work.
+  - The speed control is a radio group with one tab stop and arrow / Home / End keys. Help and settings are modal dialogs (`aria-modal`): Tab and Shift+Tab stay inside them, Escape closes them and focus returns to the control that opened them.
+  - **A is reserved** for "resume autonomy" in Phase 1C.
+  - **Open conflict for 1C:** this document's Controls section assigns H to _hold_, while 1B.4 uses H for help (as requested). Phase 1C must move one of them; suggested: help on `?`/F1 and H for hold.
+- **HUD** (`src/ui/hud.ts`, plain DOM and CSS, no framework):
+  - Team panels, title, clock, speed and status, and a bottom control bar.
+  - A developer overlay (`D`, off by default).
+  - Help and settings panels with focus handling, ARIA labels and tooltips.
+  - All elements are created once and updated at 4 Hz, writing only changed values.
+  - No `backdrop-filter`: blurring the live canvas would be a full-screen post-process.
+  - The renderer fits the arena **between** the top and bottom bars (`setInsets`), so the HUD never covers the battlefield. A `ResizeObserver` keeps the insets correct when the bars wrap on narrow screens.
+- **Presets:** `small` 1,000, `medium` 5,000 and `large` 10,000 per army. Medium and large are labelled **experimental** in the UI.
+  - `scaled` sizing (the game) multiplies the racer body, interaction radii and orbit slot spacing by `racerScale`, so large armies fit the arena.
+  - `fixed` sizing keeps scale-1 dimensions for like-for-like performance comparison. Benchmarks report both.
+- **Lane guides:** `?debug=lanes` or the settings checkbox (off by default).
+- **Phase 1C readiness:**
+  - The app already separates the mode label (`Simulation`) and the demo status from the simulation.
+  - Start, win and loss states can be added as further `DemoPhase`-like states in the app layer.
+  - Player commands will enter through `step(world, commands)` as planned.
 
 ### Simulation approximations
 
 Any approximation that changes individual behavior must be listed here, with its config key.
 
-| Approximation                                                                                             | Scope                    | Config                                                   | Status                                   |
-| --------------------------------------------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------- | ---------------------------------------- |
-| Neighbor cap for local separation                                                                         | Separation steering only | `separationNeighborCap`, `separationCandidateCap` (1B.2) | Implemented (1B.2)                       |
-| Bounded collision push-out (exact two-circle crease corner) with last-valid-position fallback             | Obstacle collision       | `collisionIterations` (1B.2)                             | Implemented (1B.2)                       |
-| Polynomial (Taylor) rotation for turn-rate limiting (error < 1e-9 rad at the max per-tick angle)          | Heading integration      | (none)                                                   | Implemented (1B.2)                       |
-| Positional overlap push, capped at one body radius per tick                                               | Separation               | `overlapPush` (1B.2)                                     | Implemented (1B.2)                       |
-| Interim egg arrival: every Racer within `membraneRadius + arrivalMargin` is absorbed (no orbit bands yet) | Egg arrival              | `egg.arrivalMargin` (1B.2)                               | Interim; replaced by orbit bands in 1B.4 |
-| Absorption of arrivals beyond orbit-band capacity                                                         | Egg arrival              | `orbitBands`, `bandSpacing` (1B.4)                       | Planned                                  |
+| Approximation                                                                                            | Scope                    | Config                                                    | Status             |
+| -------------------------------------------------------------------------------------------------------- | ------------------------ | --------------------------------------------------------- | ------------------ |
+| Neighbor cap for local separation                                                                        | Separation steering only | `separationNeighborCap`, `separationCandidateCap` (1B.2)  | Implemented (1B.2) |
+| Bounded collision push-out (exact two-circle crease corner) with last-valid-position fallback            | Obstacle collision       | `collisionIterations` (1B.2)                              | Implemented (1B.2) |
+| Polynomial (Taylor) rotation for turn-rate limiting (error < 1e-9 rad at the max per-tick angle)         | Heading integration      | (none)                                                    | Implemented (1B.2) |
+| Positional overlap push, capped at one body radius per tick                                              | Separation               | `overlapPush` (1B.2)                                      | Implemented (1B.2) |
+| Absorption of arrivals beyond each team's orbit-band quota                                               | Egg arrival (demo only)  | `arrival.orbitBands`, `bandSpacing`, `slotSpacing` (1B.4) | Implemented (1B.4) |
+| Orbiting units are kinematic: no separation or collision among them; swimmers ignore them for separation | Egg arrival (demo only)  | `arrival.*` (1B.4)                                        | Implemented (1B.4) |
 
 Mirror fairness is exact at spawn but not bit-exact over time: positions are stored as Float32 and `x` and `W − x` round independently, and crowd contact amplifies the difference. Measured drift before the armies meet is about 0.04 world units (tested below 0.1, 2% of a body radius); mean arrival times per army agree within 0.1% over 5 seeds (tested within 5%).
 
@@ -215,7 +293,70 @@ Measured 2026-12-22 on the same machine as below, in headless Google Chrome 159.
 - Every hardware run is capped at the 144 Hz display refresh rate, so these runs show **no measurable regression** but do **not** measure GPU headroom.
 - Software rendering (SwiftShader) runs at 13–17 FPS for every build, dominated by CPU pixel fill, and are not used as performance evidence.
 - JS heap (hardware runs): 4 s after load, 1B.3 is about 8 MiB higher than 1B.2 (15.7 vs 6.9 MiB) because of transient bake buffers. At 40 s they are comparable (1B.3 HIGH 5.8, LOW 5.5, 1B.2 6.2 MiB). No growth was observed in a 40 s window; longer sessions are not yet measured.
-- **Still requires human verification:** a headed browser on your own monitor (60 Hz and high-refresh), 5,000 and 10,000 per side (no URL preset switch until 1B.4), and a long-running session for memory.
+- **Still requires human verification:** a headed browser on your own monitor (60 Hz and high-refresh) and a long-running session for memory. (5,000 and 10,000 per side were measured headless in Phase 1B.4, below.)
+
+### Measured results (Phase 1B.4)
+
+Measured 2026-12-22 on the reference machine: Intel Core Ultra 9 285H, Intel Arc 140T, Windows 11, Node v25.1.0, Google Chrome 159.0.8154.108. Seed 20261221.
+
+**Simulation (headless Node, `npm run bench`; not browser or GPU numbers).** "Before" is 1B.3, whose simulation is identical to `073a2b1`, run the same day on the same machine. The run used here followed a discarded run that a system suspend interrupted (a 3,650,958 ms outlier).
+
+| Scenario (fixed sizing unless stated)       | Units/side | Before p95 ms | 1B.4 p95 ms | 1B.4 max ms | Orbiting / absorbed at end |
+| ------------------------------------------- | ---------- | ------------- | ----------- | ----------- | -------------------------- |
+| Open field                                  | 1k         | 1.15          | 1.41        | 5.70        | 0 / 0                      |
+| Open field                                  | 10k        | 24.54         | 24.25       | 75.87       | 0 / 0                      |
+| Bottleneck                                  | 1k         | 2.42          | 2.06        | 10.69       | 21 / 0                     |
+| Bottleneck                                  | 10k        | 25.03         | 27.44       | 33.16       | 110 / 0                    |
+| Egg convergence                             | 1k         | 0.52          | 0.58        | 0.82        | 332 / 1,668                |
+| Egg convergence                             | 10k        | 14.62         | 14.22       | 18.47       | 332 / 19,668               |
+| **Sustained orbit** (bands full + incoming) | 1k         | n/a           | 0.39        | 0.45        | 332 / 1,668                |
+| Sustained orbit                             | 5k         | n/a           | 3.96        | 6.41        | 332 / 9,668                |
+| Sustained orbit                             | 10k        | n/a           | 12.12       | 18.73       | 332 / 19,668               |
+| Sustained orbit, scaled                     | 10k        | n/a           | 5.59        | 9.27        | 744 / 19,256               |
+| `resetMatch`, scaled (50 resets, p50 / max) | 1k / 10k   | n/a           | 0.21 / 2.38 | 0.79 / 3.13 | n/a                        |
+
+Re-run after the review fix that counts skipped orbiters towards the separation candidate cap (2026-12-23): open-field counters are identical, accepted neighbours are unchanged within 2 per tick (egg 10k: 39,860 → 39,858), candidate counts rise slightly where orbiters are scanned (egg 1k: 2,142 → 2,203 per tick), route timing is identical, and tick times are within run-to-run noise (sustained orbit 1k p95 0.43 ms, 10k 11.66 ms).
+
+- **Impact of the new arrival behaviour:**
+  - Open-field neighbour and candidate counters are identical to before, so navigation is unchanged and timing differences are run-to-run noise.
+  - Bottleneck candidates differ by 2 per tick (48,030 vs 48,032), because a few units now arrive earlier in the larger zone.
+  - Orbit cost is bounded: 332 orbiters at 1k cost about 0.1 ms per tick.
+  - Collision fallbacks were 0 in every scenario.
+- **Default race:**
+  - first arrival 13.4 s (was 13.8 s), 90% arrived at 33.7 s, all arrived at 41.0 s (was 41.5 s);
+  - 166 orbiting and 834 absorbed per team, identical for both armies.
+
+**Browser, hardware GPU** (headless Chrome over the DevTools protocol):
+
+- Setup: production build with `?debug=stats`, ANGLE Direct3D 11 on the Arc 140T, viewport 1600×900, DPR 1.
+- FPS and frame times come from a `requestAnimationFrame` log over a 10 s window. The window starts at 13 s for 1k (channel convergence, first orbits and absorption) and at 8 s for 5k and 10k (dense swimming).
+- Simulation tick and render CPU figures are the developer overlay's rolling values at the end of the window. Render CPU is the JavaScript per-frame render update, not GPU time.
+
+| Population / quality | FPS   | Frame p50 / p95 ms | Draws / frame | Sim tick avg / p95 ms | Render CPU p95 ms | JS heap at 40 s         |
+| -------------------- | ----- | ------------------ | ------------- | --------------------- | ----------------- | ----------------------- |
+| 1k HIGH (default)    | 144.1 | 6.9 / 7.0          | 7             | 1.35 / 1.90           | 0.40              | 5.9 MiB                 |
+| 1k LOW               | 144.1 | 6.9 / 7.0          | 6             | 1.26 / 1.80           | 0.40              | 15.6 MiB (no forced GC) |
+| 5k HIGH              | 143.7 | 6.9 / 7.0          | 7             | 8.44 / 10.80          | 1.80              | 19.7 MiB                |
+| 10k HIGH             | 106.0 | 7.0 / 20.8         | 7             | 16.15 / 19.60         | 3.30              | 20.9 MiB                |
+| 10k LOW              | 106.3 | 7.0 / 20.8         | 6             | 16.26 / 20.20         | 3.20              | 16.8 MiB                |
+
+- 1k and 5k are capped by the 144 Hz refresh rate, so they show no regression but do not measure headroom.
+- At 10k, frames that run a simulation tick take about 21 ms. The simulation, not the GPU, limits the frame rate: HIGH and LOW are the same.
+- The 1k render CPU p95 (0.40 ms) is higher than in 1B.3 (0.20 ms), for two reasons:
+  - particle colour is now dynamic, for the absorption fade;
+  - 1B.3 skipped absorbed units entirely, and its measurement window ended with most units already absorbed.
+
+  Both numbers are far below a frame budget.
+
+- **Restarts** (browser, production build):
+  - 50 consecutive restarts left stage nodes (27), HUD DOM nodes (234) and particles (2,000) unchanged, with a heap change of +0.04 MiB after forced GC.
+  - Six HIGH↔LOW rebuilds left the stage node count unchanged.
+- **Still requires human verification:**
+  - a headed browser on your own monitor, including 60 Hz;
+  - a long multi-cycle session watched for memory;
+  - real tab switching (the automated hidden-tab check simulates `visibilitychange`);
+  - fullscreen;
+  - touch devices (not designed yet).
 
 ### Measured benchmark results
 

@@ -11,10 +11,15 @@
  * - scanning stops after separationCandidateCap candidates;
  * - the K nearest (separationNeighborCap) are kept, sorted by distance with
  *   ties broken by a hash of the neighbour's pair index, never by raw ID.
+ * - only SWIMMING units become neighbours: orbiting racers are ignored, so
+ *   the halo around the egg never obstructs incoming swimmers. Every grid
+ *   entry examined (including skipped orbiters) counts towards
+ *   separationCandidateCap, so the scan stays bounded however crowded the
+ *   halo cells are.
  */
 import { hash32 } from './hash';
 import { hash3 } from './noise';
-import type { World } from './world';
+import { STATE_SWIMMING, type World } from './world';
 
 const RING_DX = [0, -1, 0, 1, -1, 1, -1, 0, 1];
 const RING_DY = [0, -1, -1, -1, 0, 0, 1, 1, 1];
@@ -25,7 +30,7 @@ const RING_DY = [0, -1, -1, -1, 0, 0, 1, 1, 1];
  * world.stats.candidatesChecked.
  */
 export function sampleSeparationNeighbors(world: World, i: number): number {
-  const { posX, posY, perTeam, nbIdx, nbD2, nbKey } = world;
+  const { posX, posY, perTeam, nbIdx, nbD2, nbKey, state } = world;
   const g = world.grid;
   const { cols, rows, cellStart, cellItems } = g;
   const racer = world.config.racer;
@@ -59,6 +64,7 @@ export function sampleSeparationNeighbors(world: World, i: number): number {
       const j = cellItems[start + idx];
       if (j === i) continue;
       candidates++;
+      if (state[j] !== STATE_SWIMMING) continue;
       const dx = posX[j] - xi;
       const dy = posY[j] - yi;
       const d2 = dx * dx + dy * dy;

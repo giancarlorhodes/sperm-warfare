@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import { keyAction, RESERVED_KEYS, type KeyInput } from '../../src/app/keys';
+import {
+  defaultSettings,
+  diffSettings,
+  RESTARTING_SETTINGS,
+  settingsFromUrl,
+  settingsToSearch,
+} from '../../src/app/settings';
+import { SIM } from '../../src/config/sim';
+import { parseUrlOptions } from '../../src/config/url';
+
+describe('settings defaults', () => {
+  it('default to 1,000 per army, HIGH, 1x, auto-restart on, the default seed, overlays off', () => {
+    expect(defaultSettings()).toEqual({
+      preset: 'small',
+      quality: 'high',
+      speed: 1,
+      autoRestart: true,
+      seed: SIM.defaultSeed,
+      showLanes: false,
+      showStats: false,
+    });
+  });
+
+  it('build from validated URL options', () => {
+    const s = settingsFromUrl(
+      parseUrlOptions('?preset=large&seed=42&quality=low&speed=0.5&autorestart=false&debug=lanes')
+        .options,
+    );
+    expect(s).toEqual({
+      preset: 'large',
+      quality: 'low',
+      speed: 0.5,
+      autoRestart: false,
+      seed: 42,
+      showLanes: true,
+      showStats: false,
+    });
+  });
+});
+
+describe('applying and cancelling settings', () => {
+  const cur = defaultSettings();
+
+  it('cancelling (applying an unchanged draft) changes nothing', () => {
+    const c = diffSettings(cur, { ...cur });
+    expect(c).toEqual({
+      any: false,
+      restart: false,
+      rebuildPopulation: false,
+      rebuildQuality: false,
+    });
+  });
+
+  it('a population change rebuilds the world and restarts', () => {
+    const c = diffSettings(cur, { ...cur, preset: 'medium' });
+    expect(c.rebuildPopulation).toBe(true);
+    expect(c.restart).toBe(true);
+  });
+
+  it('a seed change restarts without rebuilding', () => {
+    const c = diffSettings(cur, { ...cur, seed: 5 });
+    expect(c.restart).toBe(true);
+    expect(c.rebuildPopulation).toBe(false);
+    expect(c.rebuildQuality).toBe(false);
+  });
+
+  it('quality rebuilds the visuals but does not restart the simulation', () => {
+    const c = diffSettings(cur, { ...cur, quality: 'low' });
+    expect(c.rebuildQuality).toBe(true);
+    expect(c.restart).toBe(false);
+  });
+
+  it.each([
+    ['speed', 2],
+    ['autoRestart', false],
+    ['showLanes', true],
+    ['showStats', true],
+  ] as const)('%s applies live without a restart', (key, value) => {
+    const c = diffSettings(cur, { ...cur, [key]: value });
+    expect(c.any).toBe(true);
+    expect(c.restart).toBe(false);
+    expect(c.rebuildQuality).toBe(false);
+  });
+
+  it('labels exactly the settings that restart', () => {
+    expect([...RESTARTING_SETTINGS].sort()).toEqual(['preset', 'seed']);
+  });
+});
+
+describe('shareable URL', () => {
+  it('omits defaults', () => {
+    expect(settingsToSearch(defaultSettings())).toBe('');
+  });
+
+  it('round-trips every setting through the validated parser', () => {
+    const s = {
+      ...defaultSettings(),
+      preset: 'medium' as const,
+      seed: 4294967295,
+      quality: 'low' as const,
+      speed: 0.25 as const,
+      autoRestart: false,
+      showLanes: true,
+      showStats: true,
+    };
+    const search = settingsToSearch(s);
+    const parsed = parseUrlOptions(search);
+    expect(parsed.warnings).toEqual([]);
+    expect(settingsFromUrl(parsed.options)).toEqual(s);
+  });
+});
+
+describe('keyboard shortcuts', () => {
+  const key = (code: string, extra: Partial<KeyInput> = {}): KeyInput => ({
+    key: code.startsWith('Key') ? code.slice(3).toLowerCase() : code === 'Space' ? ' ' : code,
+    code,
+    repeat: false,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    ...extra,
+  });
+
+  it('maps the documented keys', () => {
+    expect(keyAction(key('Space'))).toBe('togglePause');
+    expect(keyAction(key('KeyR'))).toBe('restart');
+    expect(keyAction(key('KeyN'))).toBe('newSeed');
+    expect(keyAction(key('KeyD'))).toBe('toggleDebug');
+    expect(keyAction(key('KeyH'))).toBe('toggleHelp');
+    expect(keyAction(key('KeyS'))).toBe('toggleSettings');
+    expect(keyAction(key('KeyF'))).toBe('toggleFullscreen');
+    expect(keyAction(key('Escape'))).toBe('close');
+    expect(keyAction({ ...key('Slash'), key: '?' })).toBe('toggleHelp');
+  });
+
+  it('ignores auto-repeat so holding a key toggles once', () => {
+    expect(keyAction(key('Space', { repeat: true }))).toBeNull();
+    expect(keyAction(key('KeyR', { repeat: true }))).toBeNull();
+  });
+
+  it('ignores shortcuts while typing in a settings field (Escape still closes)', () => {
+    for (const tag of ['INPUT', 'TEXTAREA', 'SELECT']) {
+      expect(keyAction(key('KeyR', { targetTag: tag }))).toBeNull();
+      expect(keyAction(key('Space', { targetTag: tag }))).toBeNull();
+      expect(keyAction(key('Escape', { targetTag: tag }))).toBe('close');
+    }
+    expect(keyAction(key('KeyN', { targetEditable: true }))).toBeNull();
+  });
+
+  it('lets Space press a focused button instead of toggling pause (keyboard accessibility)', () => {
+    expect(keyAction(key('Space', { targetTag: 'BUTTON' }))).toBeNull();
+    expect(keyAction(key('Space', { targetTag: 'A' }))).toBeNull();
+    expect(keyAction(key('Space', { targetTag: 'BODY' }))).toBe('togglePause');
+    expect(keyAction(key('Space', { targetTag: 'CANVAS' }))).toBe('togglePause');
+    // Letter shortcuts still work while a button has focus.
+    expect(keyAction(key('KeyR', { targetTag: 'BUTTON' }))).toBe('restart');
+  });
+
+  it('leaves browser shortcuts (Ctrl/Cmd/Alt) alone', () => {
+    expect(keyAction(key('KeyR', { ctrlKey: true }))).toBeNull();
+    expect(keyAction(key('KeyR', { metaKey: true }))).toBeNull();
+    expect(keyAction(key('KeyD', { altKey: true }))).toBeNull();
+  });
+
+  it('reserves A for Phase 1C (resume autonomy): no action yet', () => {
+    expect(RESERVED_KEYS).toContain('KeyA');
+    expect(keyAction(key('KeyA'))).toBeNull();
+  });
+});

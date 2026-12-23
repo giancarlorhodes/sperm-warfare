@@ -11,7 +11,7 @@ function run300(): number {
 }
 
 describe('simulation is independent of rendering settings', () => {
-  it('pins the default-seed state after 300 ticks (Phase 1B.2 behaviour, unchanged in 1B.3)', () => {
+  it('pins the default-seed state after 300 ticks (Phase 1B.2 behaviour, unchanged in 1B.3 and 1B.4: pre-arrival navigation)', () => {
     expect(run300()).toMatchInlineSnapshot(`1866876105`);
   });
 
@@ -32,8 +32,9 @@ describe('simulation is independent of rendering settings', () => {
 
   it('does not put any rendering values into the match configuration', () => {
     const keys = Object.keys(buildMatchConfig());
+    // 'arrival' (1B.4) is simulation config: the demonstration orbit bands.
     expect(keys.sort()).toEqual(
-      ['arena', 'perTeam', 'preset', 'racer', 'racerScale', 'sim', 'sizing'].sort(),
+      ['arena', 'arrival', 'perTeam', 'preset', 'racer', 'racerScale', 'sim', 'sizing'].sort(),
     );
   });
 });

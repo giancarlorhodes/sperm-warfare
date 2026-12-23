@@ -5,7 +5,9 @@ science-inspired mechanics and a dark, cinematic, bioluminescent visual aestheti
 
 Two armies race to a single egg. Redirect swarms, hold chokepoints and escort racers around the flank.
 
-**Status:** Milestone 1, Phase 1B.3 (living visual identity: animated procedural swimmers, organic tissue obstacles, luminous egg and ambient atmosphere over the 1B.2 autonomous simulation). Not yet playable.
+**Status:** Milestone 1, Phase 1B.4 (interactive autonomous demonstration: orbital arrival at the egg, pause, speed, restart, settings, help and a player-facing HUD). Watchable, not yet playable: direct army control arrives in Phase 1C.
+
+**New here? Read [HOW_TO_PLAY.md](HOW_TO_PLAY.md).**
 
 Population targets (to be validated by benchmarks): 1,000 units per army (prototype),
 10,000 (beta), 100,000 (stretch).
@@ -22,7 +24,22 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173.
+Open http://localhost:5173. Press `H` in the game for help; see [HOW_TO_PLAY.md](HOW_TO_PLAY.md) for controls, settings and troubleshooting.
+
+### URL parameters
+
+Validated; invalid values fall back to the default with one console warning. The address bar is kept in sync with the current settings, so a copied link reproduces the same match.
+
+| Parameter     | Values                                                                               | Default    |
+| ------------- | ------------------------------------------------------------------------------------ | ---------- |
+| `preset`      | `small` (1,000/army), `medium` (5,000, experimental), `large` (10,000, experimental) | `small`    |
+| `seed`        | integer `0`..`4294967295`                                                            | `20261221` |
+| `quality`     | `high`, `low`                                                                        | `high`     |
+| `speed`       | `0.25`, `0.5`, `1`, `2`                                                              | `1`        |
+| `autorestart` | `true`, `false`                                                                      | `true`     |
+| `debug`       | `lanes`, `stats` (comma-separated)                                                   | off        |
+
+Example: `http://localhost:5173/?preset=small&seed=42&quality=high&speed=1`.
 
 ## Scripts
 
@@ -43,17 +60,20 @@ Open http://localhost:5173.
 
 All visual values live in `src/config/render.ts`. None of them is read by the simulation.
 
-- **Quality:** `RENDER.quality` is `'high'` (default) or `'low'`. See `RENDER_QUALITY` for what changes: atlas phases and curl levels, swimmer glow, ambient mote counts, egg granules and tissue detail. Gameplay is identical at both levels.
+- **Quality:** `RENDER.quality` is `'high'` (default) or `'low'`; also switchable in-game (Settings) or with `?quality=`. See `RENDER_QUALITY` for what changes: atlas phases and curl levels, swimmer glow, ambient mote counts, egg granules and tissue detail. Gameplay is identical at both levels.
 - **Visual scale:** `RENDER.swimmer.visualScale` (default 1.35) enlarges swimmers on screen only; collision radii are unchanged.
 - **Palette:** `RENDER.swimmer.palette` (cyan and amber, brightness-matched within 10%, tested).
 - **Swimmer preview (development only):** run `npm run dev` and open http://localhost:5173/dev/preview.html for large swimmers, turning curl, desynchronised beats, the atlas sheet, mip behaviour and the egg. Add `?freeze=<seconds>` for a still frame. The page is not part of the production build.
+
+Demonstration settings (auto-restart threshold, time limit, observation period, playback speeds) are in `src/config/demo.ts`; the orbit bands around the egg in `src/config/arrival.ts`.
 
 ## Project layout
 
 ```
 src/
-  main.ts      wiring only
-  config/      all tunable values (balance, arena, presets, rendering)
+  main.ts      wiring and the demonstration controller
+  app/         demonstration lifecycle, pause reasons, settings, keyboard map (pure, tested)
+  config/      all tunable values (balance, arena, arrival, demo, presets, rendering, URL parser)
   sim/         pure deterministic simulation (no DOM, no PixiJS)
   ai/          tick-based opponent (Milestone 2)
   loop/        fixed-step clock, interpolation, replay (Phase 1B)
@@ -68,6 +88,7 @@ dev/           development-only HTML pages (served by `npm run dev` only)
 
 ## Documentation
 
+- [HOW_TO_PLAY.md](HOW_TO_PLAY.md): player guide for the current version
 - [architecture.md](architecture.md): game design and technical architecture
 - [AGENTS.md](AGENTS.md): shared instructions for AI coding agents
 - [CLAUDE.md](CLAUDE.md): Claude Code specific notes

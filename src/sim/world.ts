@@ -13,11 +13,18 @@ import { LANE_COUNT } from '../config/arena';
 import type { MatchConfig } from '../config';
 import { TEAM_COUNT, type Arena } from './arena';
 
+/** Navigating towards the egg. */
 export const STATE_SWIMMING = 0;
-/** Reserved for Phase 1B.4 orbit bands around the egg. */
-export const STATE_ARRIVED = 1;
-/** Reached the egg and removed from movement and the grid (still counted as arrived). */
+/** Arrived in the demonstration zone and circling the egg in an orbit band. */
+export const STATE_ORBITING = 1;
+/**
+ * Arrived when its team's orbit capacity was full: removed from movement and
+ * the grid (zero per-tick cost), still counted as arrived. Rendered fading
+ * into the egg.
+ */
 export const STATE_ABSORBED = 2;
+/** orbitBand value for a unit that is not orbiting. */
+export const NO_BAND = 255;
 
 /** Uniform spatial grid, rebuilt every tick with a counting sort. */
 export interface Grid {
@@ -53,6 +60,12 @@ export interface SimStats {
   /** First / last arrival tick per [team * LANE_COUNT + lane], -1 if none. */
   readonly firstArrivalTick: Int32Array;
   readonly lastArrivalTick: Int32Array;
+  /** Units currently ORBITING, per team. */
+  readonly orbiting: Int32Array;
+  /** Units ABSORBED, per team. */
+  readonly absorbed: Int32Array;
+  /** Orbiting units per [team * orbitBands + band]. */
+  readonly bandFill: Int32Array;
 }
 
 export interface World {
@@ -101,6 +114,23 @@ export interface World {
   readonly pushX: Float32Array;
   readonly pushY: Float32Array;
 
+  // Demonstration arrival (see arrival.ts). Valid only for ORBITING / ABSORBED units.
+  /** Orbit band index (0 = innermost), or NO_BAND. */
+  readonly orbitBand: Uint8Array;
+  /** Unit vector from the egg centre to the unit's orbit anchor (rotated each tick). */
+  readonly orbitUX: Float32Array;
+  readonly orbitUY: Float32Array;
+  /** Current orbit radius (eases towards the band). */
+  readonly orbitR: Float32Array;
+  /** Per-unit target radius inside its band (band centre + fixed jitter). */
+  readonly orbitBase: Float32Array;
+  /** Signed orbit angle per tick at full ramp (+ clockwise on screen for Blue). */
+  readonly orbitOmega: Float32Array;
+  /** Tick at which the unit arrived (orbit ramp, absorption fade), or -1. */
+  readonly arrivalTick: Int32Array;
+  /** Orbit slots per team in each band (derived from band circumference and slotSpacing). */
+  readonly bandCapacity: Int32Array;
+
   readonly grid: Grid;
   /** Scratch for fair K-nearest neighbour sampling (size = separationNeighborCap). */
   readonly nbIdx: Int32Array;
@@ -123,6 +153,13 @@ export function allocateWorld(config: MatchConfig, arena: Arena): World {
   const cells = cols * rows;
   const k = config.racer.separationNeighborCap;
   const slots = TEAM_COUNT * LANE_COUNT;
+  const bands = config.arrival.orbitBands;
+  const bandCapacity = new Int32Array(bands);
+  const slot = config.arrival.slotSpacing * config.racerScale;
+  for (let b = 0; b < bands; b++) {
+    // Circumference / slot spacing, split evenly between the two teams.
+    bandCapacity[b] = Math.floor((2 * Math.PI * arena.bandRadius[b]) / slot / TEAM_COUNT);
+  }
 
   return {
     config,
@@ -156,6 +193,14 @@ export function allocateWorld(config: MatchConfig, arena: Arena): World {
     desSpeed: f32(),
     pushX: f32(),
     pushY: f32(),
+    orbitBand: u8(),
+    orbitUX: f32(),
+    orbitUY: f32(),
+    orbitR: f32(),
+    orbitBase: f32(),
+    orbitOmega: f32(),
+    arrivalTick: new Int32Array(capacity),
+    bandCapacity,
     grid: {
       cellSize,
       cols,
@@ -178,6 +223,9 @@ export function allocateWorld(config: MatchConfig, arena: Arena): World {
       arrivalTickSum: new Float64Array(slots),
       firstArrivalTick: new Int32Array(slots),
       lastArrivalTick: new Int32Array(slots),
+      orbiting: new Int32Array(TEAM_COUNT),
+      absorbed: new Int32Array(TEAM_COUNT),
+      bandFill: new Int32Array(TEAM_COUNT * bands),
     },
   };
 }
@@ -192,4 +240,7 @@ export function resetStats(stats: SimStats): void {
   stats.arrivalTickSum.fill(0);
   stats.firstArrivalTick.fill(-1);
   stats.lastArrivalTick.fill(-1);
+  stats.orbiting.fill(0);
+  stats.absorbed.fill(0);
+  stats.bandFill.fill(0);
 }

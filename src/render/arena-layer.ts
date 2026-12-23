@@ -12,6 +12,8 @@ import { canvasTexture, hashUnit } from './textures';
 export interface ArenaLayer {
   readonly container: Container;
   update(t: number): void;
+  /** Shows or hides the navigation lane guides (debug aid). */
+  setLanesVisible(visible: boolean): void;
   destroy(): void;
 }
 
@@ -32,11 +34,16 @@ export function createArenaLayer(
     .stroke({ width: 6, color: RENDER.arenaBorderColor, alpha: RENDER.arenaBorderAlpha });
   const obstacles = createObstacleLayer(arena, quality, filletRadius);
   container.addChild(bg, border, obstacles.container);
-  if (RENDER.debug.showLanes) container.addChild(createLaneGuides(arena));
+  const lanes = createLaneGuides(arena);
+  lanes.visible = RENDER.debug.showLanes;
+  container.addChild(lanes);
   return {
     container,
     update(t) {
       obstacles.update(t);
+    },
+    setLanesVisible(visible) {
+      lanes.visible = visible;
     },
     destroy() {
       obstacles.destroy();

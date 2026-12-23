@@ -23,8 +23,9 @@ import { LANE_CHANNEL, LANE_FLANK } from '../config/arena';
 import type { MatchConfig } from '../config';
 import { buildArena, isClear, mirrorX, TEAM_BLUE, TEAM_RED } from './arena';
 import { fnv1a, fnv1aU32, FNV_OFFSET_BASIS } from './hash';
+import { polyCos, polySin } from './poly';
 import { createRng, nextFloat, nextU32, range, type Rng } from './rng';
-import { allocateWorld, resetStats, STATE_SWIMMING, type World } from './world';
+import { allocateWorld, NO_BAND, resetStats, STATE_SWIMMING, type World } from './world';
 
 /** Max deviation of the initial heading, as a fraction of the lateral unit vector. */
 const HEADING_JITTER = 0.35;
@@ -51,6 +52,13 @@ export function resetMatch(world: World, seed: number): void {
   world.prevY.set(world.posY);
   world.prevHeadX.set(world.headX);
   world.prevHeadY.set(world.headY);
+  world.orbitBand.fill(NO_BAND);
+  world.orbitUX.fill(0);
+  world.orbitUY.fill(0);
+  world.orbitR.fill(0);
+  world.orbitBase.fill(0);
+  world.orbitOmega.fill(0);
+  world.arrivalTick.fill(-1);
 }
 
 /**
@@ -173,18 +181,6 @@ function spawnBlue(world: World, rng: Rng): void {
   }
 }
 
-/** cos(theta) by Taylor series; accurate to ~1e-9 for the small per-tick angles used. */
-export function polyCos(t: number): number {
-  const t2 = t * t;
-  return 1 - t2 / 2 + (t2 * t2) / 24 - (t2 * t2 * t2) / 720;
-}
-
-/** sin(theta) by Taylor series; accurate to ~1e-11 for the small per-tick angles used. */
-export function polySin(t: number): number {
-  const t2 = t * t;
-  return t - (t * t2) / 6 + (t * t2 * t2) / 120;
-}
-
 /** Red unit perTeam+i is the exact mirror image of Blue unit i. */
 function mirrorToRed(world: World): void {
   const n = world.perTeam;
@@ -239,6 +235,31 @@ export function hashWorld(world: World): number {
     world.waypoint,
     world.state,
     world.alive,
+  ]) {
+    h = fnv1a(arr, h);
+  }
+  return h;
+}
+
+/**
+ * Fingerprint of the demonstration arrival state (orbit assignment and
+ * counters). Kept separate from hashWorld so that hashWorld's pinned values
+ * continue to verify that pre-arrival navigation is unchanged.
+ */
+export function hashArrival(world: World): number {
+  let h = fnv1aU32(world.tick, FNV_OFFSET_BASIS);
+  for (const arr of [
+    world.orbitBand,
+    world.orbitUX,
+    world.orbitUY,
+    world.orbitR,
+    world.orbitBase,
+    world.orbitOmega,
+    world.arrivalTick,
+    world.stats.arrived,
+    world.stats.orbiting,
+    world.stats.absorbed,
+    world.stats.bandFill,
   ]) {
     h = fnv1a(arr, h);
   }

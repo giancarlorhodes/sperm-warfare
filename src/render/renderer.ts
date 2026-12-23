@@ -6,6 +6,11 @@ export interface GameRenderer {
   readonly app: Application;
   /** World-space root, fitted to the screen. Phase 1C replaces the fixed fit with a camera. */
   readonly world: Container;
+  /**
+   * Screen space (CSS px) reserved by the HUD at the top and bottom. The arena
+   * is fitted into the remaining area so the HUD never covers it.
+   */
+  setInsets(top: number, bottom: number): void;
   destroy(): void;
 }
 
@@ -25,12 +30,17 @@ export async function createRenderer(container: HTMLElement): Promise<GameRender
   const world = new Container();
   app.stage.addChild(world);
 
-  // Fit the whole arena to the window, preserving its aspect ratio.
+  // Fit the whole arena to the window between the HUD insets, preserving its aspect ratio.
+  let insetTop = 0;
+  let insetBottom = 0;
   const fit = (): void => {
     const { width, height } = app.screen;
-    const scale = Math.min(width / ARENA.width, height / ARENA.height) * RENDER.arenaFitMargin;
+    const top = Math.min(insetTop, height * 0.4);
+    const bottom = Math.min(insetBottom, height * 0.3);
+    const avail = Math.max(1, height - top - bottom);
+    const scale = Math.min(width / ARENA.width, avail / ARENA.height) * RENDER.arenaFitMargin;
     world.scale.set(scale);
-    world.position.set((width - ARENA.width * scale) / 2, (height - ARENA.height * scale) / 2);
+    world.position.set((width - ARENA.width * scale) / 2, top + (avail - ARENA.height * scale) / 2);
   };
   fit();
   app.renderer.on('resize', fit);
@@ -38,6 +48,12 @@ export async function createRenderer(container: HTMLElement): Promise<GameRender
   return {
     app,
     world,
+    setInsets(top, bottom) {
+      if (top === insetTop && bottom === insetBottom) return;
+      insetTop = top;
+      insetBottom = bottom;
+      fit();
+    },
     destroy() {
       app.renderer.off('resize', fit);
       app.destroy({ removeView: true }, { children: true, texture: true });

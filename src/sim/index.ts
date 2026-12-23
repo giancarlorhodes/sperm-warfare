@@ -11,16 +11,18 @@ export {
   type Arena,
   type Waypoint,
 } from './arena';
-export { arrivedCount } from './arrival';
+export { arrivedCount, processArrivals, swimmingCount, updateOrbits } from './arrival';
 export { queryRadius, rebuildGrid } from './grid';
 export { hash32 } from './hash';
 export { resolveCollisions } from './integrate';
-export { createMatch, hashWorld, polyCos, polySin, resetMatch } from './match';
+export { createMatch, hashArrival, hashWorld, resetMatch } from './match';
+export { polyCos, polySin } from './poly';
 export { sampleSeparationNeighbors } from './neighbors';
 export { step } from './step';
 export {
   STATE_ABSORBED,
-  STATE_ARRIVED,
+  STATE_ORBITING,
+  NO_BAND,
   STATE_SWIMMING,
   type Grid,
   type SimStats,

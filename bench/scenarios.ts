@@ -8,10 +8,10 @@
  */
 import { LANE_CHANNEL } from '../src/config/arena';
 import type { MatchConfig } from '../src/config';
-import { createMatch, isClear, STATE_SWIMMING, type World } from '../src/sim';
+import { createMatch, isClear, step, STATE_SWIMMING, type World } from '../src/sim';
 import { createRng, range } from '../src/sim/rng';
 
-export type ScenarioName = 'open' | 'bottleneck' | 'egg';
+export type ScenarioName = 'open' | 'bottleneck' | 'egg' | 'orbit';
 
 /** Places unit i at (x, y), facing (hx, hy) (normalised here), at rest. */
 export function placeUnit(
@@ -88,7 +88,7 @@ export function bottleneckScenario(config: MatchConfig, seed: number): World {
 /**
  * Egg convergence: every unit starts on a ring around the egg, already on its
  * final (egg) waypoint, and swims inwards. Measures the cost of maximum
- * arrival density under the interim (1B.2) absorption rule.
+ * arrival density (orbit entry and absorption overflow).
  */
 export function eggScenario(config: MatchConfig, seed: number): World {
   const world = createMatch(config, seed);
@@ -150,8 +150,25 @@ export function mixedBlock(
   return world;
 }
 
+/**
+ * Sustained orbit: the egg scenario advanced until every orbit band is full
+ * (or `maxTicks`), so measurement covers fully occupied bands plus the
+ * remaining incoming swimmers and absorption.
+ */
+export function orbitScenario(config: MatchConfig, seed: number, maxTicks = 600): World {
+  const world = eggScenario(config, seed);
+  let full = 0;
+  for (let b = 0; b < world.bandCapacity.length; b++) full += 2 * world.bandCapacity[b];
+  for (let t = 0; t < maxTicks; t++) {
+    if (world.stats.orbiting[0] + world.stats.orbiting[1] >= full) break;
+    step(world);
+  }
+  return world;
+}
+
 export function buildScenario(name: ScenarioName, config: MatchConfig, seed: number): World {
   if (name === 'bottleneck') return bottleneckScenario(config, seed);
   if (name === 'egg') return eggScenario(config, seed);
+  if (name === 'orbit') return orbitScenario(config, seed);
   return createMatch(config, seed);
 }

@@ -71,8 +71,8 @@ export const RENDER = {
   maxResolution: 1.5,
   /** Deep microscopic background (outside the arena). */
   clearColor: 0x02050a,
-  /** Fraction of the viewport the arena occupies when fitted. */
-  arenaFitMargin: 0.92,
+  /** Fraction of the area between the HUD bars that the arena occupies when fitted. */
+  arenaFitMargin: 0.97,
   arenaBorderColor: 0x123446,
   arenaBorderAlpha: 0.45,
 
@@ -233,6 +233,14 @@ export const RENDER = {
     sway: 18,
     swayPeriodMin: 6,
     swayPeriodMax: 14,
+  },
+
+  /** Overflow absorption (Phase 1B.4): absorbed racers drift into the egg and fade out. */
+  absorb: {
+    /** Fade duration in simulated seconds (frozen while paused, scaled by playback speed). */
+    fadeSeconds: 1.2,
+    /** Fraction of the distance to the egg centre travelled during the fade. */
+    pull: 0.6,
   },
 
   debug: {

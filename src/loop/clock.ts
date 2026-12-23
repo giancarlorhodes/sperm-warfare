@@ -6,6 +6,10 @@
  * - At most maxCatchUpTicks run per frame; any further backlog is dropped and
  *   counted, avoiding a "spiral of death" when a frame is slow.
  * - pause()/resume() (e.g. on hidden tabs) discard the elapsed gap.
+ * - speed (playback rate) scales how fast real time fills the accumulator,
+ *   i.e. how many FIXED ticks are consumed per second. The tick length never
+ *   changes, so the same number of ticks gives the same simulation result at
+ *   every speed. The catch-up cap scales with speed (2x needs 2x the ticks).
  *
  * Time is injected (`now` in ms), so the clock is testable without a browser.
  */
@@ -28,7 +32,8 @@ export class FixedStepClock {
   private accumulator = 0;
   private last: number | null = null;
   private pausedFlag = false;
-  /** Total ticks dropped since creation (reported as lag). */
+  private speedValue = 1;
+  /** Total ticks dropped since creation or the last reset() (reported as lag). */
   droppedTotal = 0;
   private readonly result: ClockAdvance = { ticks: 0, alpha: 0, dropped: 0 };
 
@@ -36,6 +41,23 @@ export class FixedStepClock {
 
   get paused(): boolean {
     return this.pausedFlag;
+  }
+
+  /** Playback rate (simulated seconds per real second). Must be > 0. */
+  get speed(): number {
+    return this.speedValue;
+  }
+
+  set speed(value: number) {
+    if (!(value > 0) || !Number.isFinite(value)) throw new Error(`Invalid clock speed ${value}`);
+    this.speedValue = value;
+  }
+
+  /** Discards any partial tick, the frame history and the dropped-tick count (used on restart). */
+  reset(): void {
+    this.accumulator = 0;
+    this.last = null;
+    this.droppedTotal = 0;
   }
 
   /** Call once per rendered frame. The returned object is reused (no allocation). */
@@ -50,13 +72,14 @@ export class FixedStepClock {
     }
     const delta = Math.min(Math.max(now - this.last, 0), this.opts.maxFrameDeltaMs);
     this.last = now;
-    this.accumulator += delta;
+    this.accumulator += delta * this.speedValue;
     let ticks = Math.floor(this.accumulator / this.opts.tickMs);
     this.accumulator -= ticks * this.opts.tickMs;
-    if (ticks > this.opts.maxCatchUpTicks) {
-      r.dropped = ticks - this.opts.maxCatchUpTicks;
+    const cap = Math.ceil(this.opts.maxCatchUpTicks * Math.max(1, this.speedValue));
+    if (ticks > cap) {
+      r.dropped = ticks - cap;
       this.droppedTotal += r.dropped;
-      ticks = this.opts.maxCatchUpTicks;
+      ticks = cap;
     }
     r.ticks = ticks;
     r.alpha = this.accumulator / this.opts.tickMs;
