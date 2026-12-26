@@ -57,6 +57,13 @@ export const ORDERS = {
   stuckWindowTicks: 90,
   /** Minimum progress towards the slot per window. */
   stuckMinProgress: 12,
+  /**
+   * A unit that stalls (a stuck window without progress) counts as COMPLETED
+   * ("settled": as close as the crowd allows) only within this distance of
+   * its slot. Deliberately independent of the group settle radius, which
+   * grows with sqrt(group size) and only applies after passing the plane.
+   */
+  settledTolerance: 36,
   /** Consecutive windows without progress before the unit is declared stuck. */
   stuckWindows: 2,
   /** An order that has not completed after this long times out. */

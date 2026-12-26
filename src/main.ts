@@ -8,7 +8,7 @@ import { keyAction, type KeyAction } from './app/keys';
 import { DemoLifecycle } from './app/lifecycle';
 import { MatchController } from './app/match-controller';
 import { MatchLifecycle } from './app/match-lifecycle';
-import { PointerGesture } from './input/pointer';
+import { BattlefieldInput } from './input/battlefield-input';
 import { createOrderLayer, queuedMoves } from './render/order-layer';
 import { createSelectionLayer, type SelectionLayer } from './render/selection-layer';
 import { PauseState } from './app/pause';
@@ -194,6 +194,17 @@ async function main(): Promise<void> {
   const matchLife = new MatchLifecycle();
   let selectionLayer: SelectionLayer = createSelectionLayer(world.capacity);
   const orderLayer = createOrderLayer();
+  // Battlefield pointer input. The visuals are looked up at call time because
+  // a population change replaces the selection layer.
+  const input = new BattlefieldInput(
+    controller,
+    {
+      setBox: (box) => selectionLayer.setBox(box),
+      ping: (x, y, valid) => orderLayer.ping(x, y, valid),
+      clearPing: () => orderLayer.clearPing(),
+    },
+    INPUT.dragThresholdPx,
+  );
   overlay.addChild(selectionLayer.rings, orderLayer.container);
   renderer.app.stage.addChild(selectionLayer.screen);
   let queuedCache: { x: number; y: number }[] = [];
@@ -237,6 +248,7 @@ async function main(): Promise<void> {
     settings = { ...settings, seed: seed >>> 0 };
     resetMatch(world, settings.seed);
     controller.reset();
+    input.reset();
     queuedCount = -1;
     if (isMatch) {
       // Back to the paused briefing at tick 0.
@@ -262,6 +274,7 @@ async function main(): Promise<void> {
     swarm = createSwarmLayer(world, visuals.atlas);
     slots.swarm.addChild(swarm.container);
     controller.setWorld(world);
+    input.reset();
     selectionLayer.destroy();
     selectionLayer = createSelectionLayer(world.capacity);
     overlay.addChildAt(selectionLayer.rings, 0);
@@ -403,7 +416,7 @@ async function main(): Promise<void> {
       controller.selection.prune(world, TEAM_BLUE);
       hudModel.match.briefing = matchLife.phase === 'briefing';
       hudModel.match.selected = controller.selection.count;
-      hudModel.match.ordered = world.orders.active;
+      hudModel.match.ordered = world.orders.activeMoves[controller.team];
       hudModel.match.queued = controller.queue.pending.length;
       hudModel.status =
         matchLife.phase === 'ended' ? 'complete' : pause.paused ? 'paused' : 'running';
@@ -548,7 +561,6 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------- battlefield pointer
   const canvas = renderer.app.canvas;
-  const gesture = new PointerGesture(INPUT.dragThresholdPx);
   const local = (e: PointerEvent | MouseEvent): { x: number; y: number } => {
     const r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -557,36 +569,23 @@ async function main(): Promise<void> {
   const onPointerDown = (e: PointerEvent): void => {
     if (!isMatch || blocked()) return;
     const p = local(e);
-    if (!gesture.down(e.button, p.x, p.y, e.shiftKey)) return;
+    if (!input.down(e.button, p.x, p.y, e.shiftKey)) return;
     canvas.setPointerCapture(e.pointerId);
     e.preventDefault();
   };
   const onPointerMove = (e: PointerEvent): void => {
-    if (!gesture.active) return;
+    if (!input.active) return;
     const p = local(e);
-    gesture.move(p.x, p.y);
-    selectionLayer.setBox(gesture.boxActive ? gesture.box : null);
+    input.move(p.x, p.y);
   };
   const onPointerUp = (e: PointerEvent): void => {
-    if (!gesture.active) return;
-    const p = local(e);
-    const g = gesture.up(e.button, p.x, p.y);
-    selectionLayer.setBox(null);
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
-    if (!g) return;
-    if (g.type === 'click') controller.click(g.x, g.y, g.shift);
-    else if (g.type === 'box') controller.box(g.x0, g.y0, g.x1, g.y1, g.shift);
-    else {
-      const fb = controller.move(g.x, g.y);
-      if (fb.status !== 'none') orderLayer.ping(fb.x, fb.y, fb.status !== 'invalid');
-      queuedCount = -1;
-    }
+    const p = local(e);
+    if (!input.up(e.button, p.x, p.y)) return;
+    queuedCount = -1;
     refreshHud();
   };
-  const onPointerCancel = (): void => {
-    gesture.cancel();
-    selectionLayer.setBox(null);
-  };
+  const onPointerCancel = (): void => input.cancel();
   const onContextMenu = (e: MouseEvent): void => {
     if (isMatch) e.preventDefault();
   };
@@ -717,7 +716,9 @@ async function main(): Promise<void> {
           resultTick: world.match.resultTick,
           contacts: Array.from(world.match.contacts),
           selected: controller.selection.count,
-          ordered: world.orders.active,
+          ordered: world.orders.activeMoves[controller.team],
+          recovering:
+            world.orders.active - world.orders.activeMoves[0] - world.orders.activeMoves[1],
           queued: controller.queue.pending.length,
           logged: controller.log.length,
           logComplete: controller.log.complete,

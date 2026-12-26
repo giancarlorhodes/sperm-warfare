@@ -7,15 +7,16 @@
  *   G1 untouched                           -> DRAW, both armies touch at tick 418
  *   G2 drag world (1300,2000)-(1720,2360)  -> selects the right part of the Cyan
  *      spawn; right-click world (2000,1500) (mid-channel); tick 0; Space
- *                                          -> VICTORY at tick 410 (Amber would
- *                                             touch at 419: headless analysis)
+ *                                          -> VICTORY at tick 410 (Amber has not
+ *                                             touched by then, or it would be a
+ *                                             draw; margins: bench/margins.ts)
  *   G3 Ctrl+A, right-click world (330,1300) (far-left flank) -> DEFEAT (Amber 418)
  */
 import { describe, expect, it } from 'vitest';
 import type { MatchController } from '../../src/app/match-controller';
 import type { Camera } from '../../src/render/camera';
 import { RESULT_BLUE, RESULT_DRAW, RESULT_RED } from '../../src/sim';
-import { dragWorldBox, firstContacts, play, rightClickWorld } from './helpers';
+import { dragWorldBox, play, rightClickWorld } from './helpers';
 
 const SEED = 20261221;
 const SEEDS = [20261221, 1, 2, 3, 4, 5, 6, 7];
@@ -39,15 +40,20 @@ describe('Checkpoint A gate: player commands decide the race', () => {
     expect(r.controller.log.length).toBe(1);
     expect(r.result).toBe(RESULT_BLUE);
     expect(r.resultTick).toBe(410);
-    const [blue, red] = firstContacts(r);
-    expect(blue).toBe(410);
-    expect(red).toBeGreaterThan(blue);
+    // Only Cyan touched on the deciding tick (a shared tick would be a draw).
+    expect(r.world.match.contacts[0]).toBeGreaterThan(0);
+    expect(r.world.match.contacts[1]).toBe(0);
   });
 
-  it('G2 is robust: it wins on at least 6 of the 8 probe seeds (measured 8/8)', () => {
-    const wins = SEEDS.filter((s) => play(s, g2).result === RESULT_BLUE).length;
-    expect(wins).toBeGreaterThanOrEqual(6);
-  });
+  // Eight full 1k-vs-1k matches: slower than Vitest's 5 s default on some machines.
+  it(
+    'G2 is robust: it wins on at least 6 of the 8 probe seeds (measured 8/8)',
+    { timeout: 60_000 },
+    () => {
+      const wins = SEEDS.filter((s) => play(s, g2).result === RESULT_BLUE).length;
+      expect(wins).toBeGreaterThanOrEqual(6);
+    },
+  );
 
   it('G3: sending the whole army to the far flank loses', () => {
     const r = play(SEED, (c, cam) => {

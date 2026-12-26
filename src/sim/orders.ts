@@ -138,6 +138,7 @@ function detach(world: World, i: number): void {
       o.groupActive[g] = 0;
     }
   }
+  if (o.order[i] === ORDER_MOVE) o.activeMoves[world.team[i]]--;
   o.order[i] = ORDER_NONE;
   o.group[i] = -1;
   o.active--;
@@ -264,6 +265,7 @@ function assignTarget(
   o.progressRef[i] = pl;
   o.stuckStrikes[i] = 0;
   o.active++;
+  if (kind === ORDER_MOVE) o.activeMoves[world.team[i]]++;
 }
 
 /** Free group (lowest index), else the oldest group is recycled (its members keep their slots). */
@@ -523,6 +525,7 @@ export function updateOrders(world: World): void {
   if (o.active === 0) return;
   const cfg = world.config.orders;
   const tol2 = cfg.arriveTolerance * cfg.arriveTolerance;
+  const settled2 = cfg.settledTolerance * cfg.settledTolerance;
   const window = cfg.stuckWindowTicks;
   const timeoutTicks = cfg.orderTimeoutSeconds * world.config.sim.tickRate;
   const { posX, posY, alive, state } = world;
@@ -558,8 +561,8 @@ export function updateOrders(world: World): void {
       const ref = o.progressRef[i];
       o.stuckStrikes[i] = ref - d < cfg.stuckMinProgress ? o.stuckStrikes[i] + 1 : 0;
       if (d < ref) o.progressRef[i] = d;
-      if (o.stuckStrikes[i] > 0 && d2 <= o.settleR[i] * o.settleR[i]) {
-        // Settled: as close to the slot as the crowd allows.
+      if (o.stuckStrikes[i] > 0 && d2 <= settled2) {
+        // Settled: stalled just short of the slot (bounded by settledTolerance).
         finishOrder(world, i, OUTCOME_COMPLETED);
       } else if (o.stuckStrikes[i] >= cfg.stuckWindows) finishOrder(world, i, OUTCOME_STUCK);
     }

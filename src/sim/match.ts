@@ -284,6 +284,8 @@ export function hashOrders(world: World): number {
   const o = world.orders;
   let h = fnv1aU32(world.tick, FNV_OFFSET_BASIS);
   h = fnv1aU32(o.active, h);
+  h = fnv1aU32(o.activeMoves[0], h);
+  h = fnv1aU32(o.activeMoves[1], h);
   h = fnv1aU32(o.commandsApplied, h);
   h = fnv1aU32(o.commandsRejected, h);
   h = fnv1aU32(o.recoveries, h);

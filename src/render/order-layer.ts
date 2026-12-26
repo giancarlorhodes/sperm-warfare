@@ -28,6 +28,8 @@ export interface OrderLayer {
   readonly container: Container;
   /** A right-click was accepted (ok) or rejected (invalid) at world (x, y). */
   ping(x: number, y: number, valid: boolean): void;
+  /** Drops any ping or invalid cross still animating (match restart). */
+  clearPing(): void;
   /** `queued`: pending Move destinations (already projected), world units. */
   sync(
     world: World,
@@ -55,6 +57,9 @@ export function createOrderLayer(): OrderLayer {
 
   return {
     container,
+    clearPing() {
+      pingStart = -1;
+    },
     ping(x, y, valid) {
       pingX = x;
       pingY = y;

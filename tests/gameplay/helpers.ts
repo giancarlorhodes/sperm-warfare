@@ -1,9 +1,8 @@
 /**
  * Gameplay test helpers: drive a player match ONLY through the production
  * input pipeline (MatchController: screen px -> camera -> selection -> command
- * queue -> step). Nothing here writes simulation state directly, except the
- * explicitly labelled headless margin analysis, which runs after the result
- * is already decided and never influences it.
+ * queue -> step). Nothing here writes simulation state. Post-result margin
+ * analysis lives in the separate tool bench/margins.ts, never in the gate.
  */
 import { buildMatchConfig, MATCH_RULES } from '../../src/config';
 import { RENDER } from '../../src/config/render';
@@ -55,24 +54,6 @@ export function play(
     resultTick: world.match.resultTick,
     selected,
   };
-}
-
-/**
- * Headless analysis only (never shown in the game): after the result, keep
- * stepping to observe the other team's first contact tick, to report margins.
- */
-export function firstContacts(r: PlayResult, maxTicks = 3000): [number, number] {
-  const w = r.world;
-  const first: [number, number] = [
-    w.match.contacts[0] > 0 ? w.tick : -1,
-    w.match.contacts[1] > 0 ? w.tick : -1,
-  ];
-  while ((first[0] < 0 || first[1] < 0) && w.tick < maxTicks) {
-    w.match.result = RESULT_NONE;
-    step(w);
-    for (const t of [0, 1] as const) if (first[t] < 0 && w.match.contacts[t] > 0) first[t] = w.tick;
-  }
-  return first;
 }
 
 /** Drag a box between two WORLD points, converted to screen px with the reference camera. */

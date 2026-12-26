@@ -1,27 +1,35 @@
 import { describe, expect, it } from 'vitest';
 import { LANE_CHANNEL, LANE_FLANK } from '../../src/config/arena';
 import { buildMatchConfig, MATCH_RULES } from '../../src/config';
+import { MatchController } from '../../src/app/match-controller';
 import {
   CMD_MOVE,
+  CMD_RESUME,
   createMatch,
   destinationClearance,
   isClear,
   ORDER_MOVE,
+  ORDER_NONE,
+  OUTCOME_CANCELLED,
   OUTCOME_COMPLETED,
   OUTCOME_STUCK,
+  OUTCOME_SUPERSEDED,
   OUTCOME_TIMEOUT,
   PROJECT_ADJUSTED,
   PROJECT_INVALID,
   PROJECT_OK,
   projectDestination,
+  resetMatch,
   resumeAutonomy,
   RESULT_NONE,
   step,
   TEAM_BLUE,
+  TEAM_RED,
   type Command,
   type World,
 } from '../../src/sim';
 import { placeUnit } from '../../bench/scenarios';
+import { matchConfig, referenceCamera } from '../gameplay/helpers';
 
 const config = buildMatchConfig('small', 'scaled', { rules: MATCH_RULES, perTeam: 200 });
 
@@ -37,6 +45,30 @@ function move(world: World, ids: number[], x: number, y: number): Command {
     y,
   };
 }
+function resume(world: World, ids: number[]): Command {
+  return {
+    tick: world.tick,
+    seq: ++seq,
+    team: TEAM_BLUE,
+    kind: CMD_RESUME,
+    ids: Int32Array.from(ids),
+    x: 0,
+    y: 0,
+  };
+}
+
+/** Order counters must equal a brute-force count (player Moves per team; all orders). */
+function expectCounters(w: World): void {
+  let all = 0;
+  const moves = [0, 0];
+  for (let i = 0; i < w.capacity; i++) {
+    if (w.orders.order[i] !== ORDER_NONE) all++;
+    if (w.orders.order[i] === ORDER_MOVE) moves[w.team[i]]++;
+  }
+  expect(w.orders.active).toBe(all);
+  expect(Array.from(w.orders.activeMoves)).toEqual(moves);
+}
+
 const range = (a: number, b: number) => Array.from({ length: b - a }, (_, k) => a + k);
 
 /**
@@ -254,5 +286,151 @@ describe('resume autonomy from the current position', () => {
       expect(w.waypoint[0]).toBeGreaterThan(0);
       expect(w.waypoint[0]).toBeLessThan(lane.length);
     }
+  });
+});
+
+describe('completion is never premature (Codex 1C.1-A finding 1)', () => {
+  it('Ctrl+A, Move to (1560, 1840): every COMPLETED is near the slot or past its plane', () => {
+    // Production pipeline at the default population: the group settle radius
+    // is ~266 wu here, which the old one-strike "settled" rule used as its
+    // bound (completions up to 174 wu short of the slot, before its plane).
+    const w = createMatch(matchConfig(), 20261221);
+    const cam = referenceCamera();
+    const c = new MatchController(w, cam);
+    c.selectAll();
+    c.move(cam.worldToScreenX(1560), cam.worldToScreenY(1840));
+    const o = w.orders;
+    const near = Math.max(w.config.orders.arriveTolerance, w.config.orders.settledTolerance);
+    const was = new Uint8Array(w.capacity);
+    const sx = new Float32Array(w.capacity);
+    const sy = new Float32Array(w.capacity);
+    const px = new Float32Array(w.capacity);
+    const py = new Float32Array(w.capacity);
+    let checked = 0;
+    while (w.match.result === RESULT_NONE && w.tick < 3000) {
+      for (let i = 0; i < w.capacity; i++) was[i] = o.order[i] === ORDER_MOVE ? 1 : 0;
+      sx.set(o.slotX);
+      sy.set(o.slotY);
+      px.set(o.planeX);
+      py.set(o.planeY);
+      const ended = o.outcomes[OUTCOME_STUCK] + o.outcomes[OUTCOME_TIMEOUT];
+      step(w, c.commandsForStep());
+      // Units whose order ended this tick neither near the slot nor past its
+      // plane must all be accounted for by STUCK / TIMEOUT, never COMPLETED.
+      let far = 0;
+      for (let i = 0; i < w.capacity; i++) {
+        if (!was[i] || o.order[i] === ORDER_MOVE) continue;
+        checked++;
+        const dx = w.posX[i] - sx[i];
+        const dy = w.posY[i] - sy[i];
+        if (Math.hypot(dx, dy) > near && dx * px[i] + dy * py[i] <= 0) far++;
+      }
+      expect(far).toBeLessThanOrEqual(
+        o.outcomes[OUTCOME_STUCK] + o.outcomes[OUTCOME_TIMEOUT] - ended,
+      );
+    }
+    // Every order either ended (checked) or was still running at the result.
+    expect(checked + w.orders.activeMoves[TEAM_BLUE]).toBe(1000);
+    expect(o.outcomes[OUTCOME_COMPLETED]).toBeGreaterThan(900);
+  });
+
+  it('a stalled unit just outside settledTolerance is not completed', () => {
+    const w = createMatch(config, 2);
+    isolate(w, [0]);
+    // Ordered towards a point it then cannot approach: pin it in place.
+    step(w, [move(w, [0], w.posX[0] + 200, w.posY[0] - 200)]);
+    const slotX = w.orders.slotX[0];
+    const slotY = w.orders.slotY[0];
+    const off = w.config.orders.settledTolerance + 4;
+    const hx = w.orders.planeX[0];
+    const hy = w.orders.planeY[0];
+    for (
+      let t = 0;
+      t < 3 * w.config.orders.stuckWindowTicks + 2 && w.orders.order[0] === ORDER_MOVE;
+      t++
+    ) {
+      // Hold it short of the slot, before the plane, facing the slot.
+      placeUnit(w, 0, slotX - hx * off, slotY - hy * off, hx, hy, 0);
+      step(w);
+    }
+    expect(w.orders.outcomes[OUTCOME_COMPLETED]).toBe(0);
+    expect(w.orders.outcomes[OUTCOME_STUCK]).toBe(1);
+  });
+
+  it('a stalled unit within settledTolerance completes (settled)', () => {
+    const w = createMatch(config, 2);
+    isolate(w, [0]);
+    step(w, [move(w, [0], w.posX[0] + 200, w.posY[0] - 200)]);
+    const slotX = w.orders.slotX[0];
+    const slotY = w.orders.slotY[0];
+    const off = w.config.orders.settledTolerance - 4;
+    const hx = w.orders.planeX[0];
+    const hy = w.orders.planeY[0];
+    for (
+      let t = 0;
+      t < 3 * w.config.orders.stuckWindowTicks + 2 && w.orders.order[0] === ORDER_MOVE;
+      t++
+    ) {
+      placeUnit(w, 0, slotX - hx * off, slotY - hy * off, hx, hy, 0);
+      step(w);
+    }
+    expect(w.orders.outcomes[OUTCOME_COMPLETED]).toBe(1);
+    expect(w.orders.outcomes[OUTCOME_STUCK]).toBe(0);
+  });
+});
+
+describe('order accounting: player Moves vs internal recovery', () => {
+  it('counts player Moves per team through supersession, cancellation and completion', () => {
+    const w = createMatch(config, 4);
+    const ids = range(0, 20);
+    isolate(w, ids);
+    step(w, [move(w, ids, 1950, 1800)]);
+    expect(w.orders.activeMoves[TEAM_BLUE]).toBe(20);
+    expect(w.orders.activeMoves[TEAM_RED]).toBe(0);
+    expectCounters(w);
+    step(w, [move(w, range(0, 5), 600, 900)]); // supersede 5: still 20 under orders
+    expect(w.orders.outcomes[OUTCOME_SUPERSEDED]).toBe(5);
+    expect(w.orders.activeMoves[TEAM_BLUE]).toBe(20);
+    expectCounters(w);
+    step(w, [resume(w, range(5, 8))]); // cancel 3
+    expect(w.orders.outcomes[OUTCOME_CANCELLED]).toBe(3);
+    expect(w.orders.activeMoves[TEAM_BLUE]).toBe(17);
+    expectCounters(w);
+    for (let t = 0; t < 31 * 30 && w.orders.activeMoves[TEAM_BLUE] > 0; t++) {
+      step(w);
+      expectCounters(w);
+    }
+    expect(w.orders.activeMoves[TEAM_BLUE]).toBe(0);
+  });
+
+  it('internal recovery moves are counted in active but never as player Moves', () => {
+    const w = createMatch(config, 6);
+    const ids = range(0, w.perTeam)
+      .filter((i) => w.posX[i] < 1100)
+      .slice(0, 30);
+    isolate(w, ids);
+    step(w, [move(w, ids, 2000, 1200)]); // the crease scenario (ends STUCK, then recovery)
+    let sawRecovery = false;
+    for (let t = 0; t < 2400 && w.match.result === RESULT_NONE; t++) {
+      step(w);
+      expectCounters(w);
+      if (w.orders.active > w.orders.activeMoves[TEAM_BLUE]) sawRecovery = true;
+    }
+    expect(sawRecovery).toBe(true);
+    expect(w.orders.recoveries).toBeGreaterThan(0);
+    expect(w.orders.activeMoves[TEAM_BLUE]).toBe(0);
+    expect(w.orders.outcomes[OUTCOME_STUCK]).toBe(30);
+  });
+
+  it('restart clears every counter', () => {
+    const w = createMatch(config, 6);
+    step(w, [move(w, range(0, 50), 2000, 1200)]);
+    for (let t = 0; t < 200; t++) step(w);
+    resetMatch(w, 6);
+    expect(w.orders.active).toBe(0);
+    expect(Array.from(w.orders.activeMoves)).toEqual([0, 0]);
+    expect(w.orders.recoveries).toBe(0);
+    expect(Array.from(w.orders.outcomes).every((n) => n === 0)).toBe(true);
+    expectCounters(w);
   });
 });

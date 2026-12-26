@@ -65,49 +65,56 @@ describe('per-unit traits', () => {
 });
 
 describe('kinematics over a full run', () => {
-  it('respects max speed, acceleration, turn rate, unit heading and no sideways slide', () => {
-    const w = createMatch(config, 4);
-    const prevSpeed = new Float32Array(w.capacity);
-    const wasSwimming = new Uint8Array(w.capacity);
-    let lateralChecked = 0;
-    for (let t = 0; t < 240; t++) {
-      prevSpeed.set(w.speed);
-      for (let i = 0; i < w.capacity; i++) wasSwimming[i] = w.state[i] === STATE_SWIMMING ? 1 : 0;
-      const fallbacksBefore = w.stats.totalCollisionFallbacks;
-      step(w);
-      expect(w.stats.totalCollisionFallbacks).toBe(fallbacksBefore);
-      for (let i = 0; i < w.capacity; i++) {
-        if (!wasSwimming[i] || w.state[i] !== STATE_SWIMMING) continue;
-        const v = w.speed[i];
-        expect(v).toBeLessThanOrEqual(w.maxSpeed[i] + 1e-3);
-        expect(v).toBeGreaterThanOrEqual(0);
-        const dv = v - prevSpeed[i];
-        expect(dv).toBeLessThanOrEqual(racer.accel * dt + 1e-3);
-        expect(-dv).toBeLessThanOrEqual(racer.decel * dt + 1e-3);
-        const hx = w.headX[i];
-        const hy = w.headY[i];
-        expect(Math.abs(Math.hypot(hx, hy) - 1)).toBeLessThan(1e-5);
-        // Turned by at most the per-tick turn angle.
-        expect(hx * w.prevHeadX[i] + hy * w.prevHeadY[i]).toBeGreaterThanOrEqual(w.turnC[i] - 1e-5);
-        // Away from obstacles and walls (no push-out), sideways motion is
-        // only the bounded overlap push (<= one body radius).
-        const x0 = w.prevX[i];
-        const y0 = w.prevY[i];
-        const free = (x: number, y: number) =>
-          obstacleClearance(w.arena, x, y) > racer.radius + 20 &&
-          x > 30 &&
-          y > 30 &&
-          x < w.arena.width - 30 &&
-          y < w.arena.height - 30;
-        if (free(x0, y0) && free(w.posX[i], w.posY[i])) {
-          const lateral = Math.abs((w.posX[i] - x0) * hy - (w.posY[i] - y0) * hx);
-          expect(lateral).toBeLessThanOrEqual(racer.radius + 1e-3);
-          lateralChecked++;
+  // 240 ticks with per-unit assertions on every unit: slower than Vitest's 5 s default on some machines.
+  it(
+    'respects max speed, acceleration, turn rate, unit heading and no sideways slide',
+    { timeout: 30_000 },
+    () => {
+      const w = createMatch(config, 4);
+      const prevSpeed = new Float32Array(w.capacity);
+      const wasSwimming = new Uint8Array(w.capacity);
+      let lateralChecked = 0;
+      for (let t = 0; t < 240; t++) {
+        prevSpeed.set(w.speed);
+        for (let i = 0; i < w.capacity; i++) wasSwimming[i] = w.state[i] === STATE_SWIMMING ? 1 : 0;
+        const fallbacksBefore = w.stats.totalCollisionFallbacks;
+        step(w);
+        expect(w.stats.totalCollisionFallbacks).toBe(fallbacksBefore);
+        for (let i = 0; i < w.capacity; i++) {
+          if (!wasSwimming[i] || w.state[i] !== STATE_SWIMMING) continue;
+          const v = w.speed[i];
+          expect(v).toBeLessThanOrEqual(w.maxSpeed[i] + 1e-3);
+          expect(v).toBeGreaterThanOrEqual(0);
+          const dv = v - prevSpeed[i];
+          expect(dv).toBeLessThanOrEqual(racer.accel * dt + 1e-3);
+          expect(-dv).toBeLessThanOrEqual(racer.decel * dt + 1e-3);
+          const hx = w.headX[i];
+          const hy = w.headY[i];
+          expect(Math.abs(Math.hypot(hx, hy) - 1)).toBeLessThan(1e-5);
+          // Turned by at most the per-tick turn angle.
+          expect(hx * w.prevHeadX[i] + hy * w.prevHeadY[i]).toBeGreaterThanOrEqual(
+            w.turnC[i] - 1e-5,
+          );
+          // Away from obstacles and walls (no push-out), sideways motion is
+          // only the bounded overlap push (<= one body radius).
+          const x0 = w.prevX[i];
+          const y0 = w.prevY[i];
+          const free = (x: number, y: number) =>
+            obstacleClearance(w.arena, x, y) > racer.radius + 20 &&
+            x > 30 &&
+            y > 30 &&
+            x < w.arena.width - 30 &&
+            y < w.arena.height - 30;
+          if (free(x0, y0) && free(w.posX[i], w.posY[i])) {
+            const lateral = Math.abs((w.posX[i] - x0) * hy - (w.posY[i] - y0) * hx);
+            expect(lateral).toBeLessThanOrEqual(racer.radius + 1e-3);
+            lateralChecked++;
+          }
         }
       }
-    }
-    expect(lateralChecked).toBeGreaterThan(10_000);
-  });
+      expect(lateralChecked).toBeGreaterThan(10_000);
+    },
+  );
 });
 
 describe('turning and acceleration of a single unit', () => {

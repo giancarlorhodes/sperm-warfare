@@ -90,8 +90,10 @@ export interface OrderState {
   readonly stuckStrikes: Uint8Array;
   /** Tick of the unit's most recent Move order, or -1 if it was never ordered. */
   readonly orderedSince: Int32Array;
-  /** Units that currently have an order (skips the order pass entirely when 0). */
+  /** Units that currently have an order, including internal recovery moves (skips the order pass when 0). */
   active: number;
+  /** Per team: units following a player Move order (excludes internal recovery moves). */
+  readonly activeMoves: Int32Array;
   /** Incremented whenever orders or groups change (renderers redraw markers). */
   version: number;
 
@@ -381,6 +383,7 @@ export function allocateWorld(config: MatchConfig, arena: Arena): World {
       stuckStrikes: u8(),
       orderedSince: new Int32Array(capacity).fill(-1),
       active: 0,
+      activeMoves: new Int32Array(TEAM_COUNT),
       version: 0,
       groupActive: new Uint8Array(groups),
       groupTeam: new Uint8Array(groups),
@@ -427,6 +430,7 @@ export function resetOrders(o: OrderState, m: MatchState): void {
   o.stuckStrikes.fill(0);
   o.orderedSince.fill(-1);
   o.active = 0;
+  o.activeMoves.fill(0);
   o.version++;
   o.groupActive.fill(0);
   o.groupTeam.fill(0);
