@@ -46,6 +46,11 @@ export interface Arena {
   readonly bandRadius: Float64Array;
   /** lanes[team][lane] = waypoints, ending at the egg centre. */
   readonly lanes: readonly (readonly (readonly Waypoint[])[])[];
+  /**
+   * laneSuffix[team][lane][w] = route length from waypoint w to the egg along
+   * the lane (0 for the final waypoint). Used to rejoin a lane from anywhere.
+   */
+  readonly laneSuffix: readonly (readonly Float64Array[])[];
   readonly spawn: readonly RectDef[];
 }
 
@@ -100,6 +105,14 @@ export function buildArena(cfg: ArenaConfig, arrival: ArrivalConfig = ARRIVAL): 
     red.push(toLane(wps, redSpawn, true));
   }
 
+  const suffix = (lane: readonly Waypoint[]): Float64Array => {
+    const out = new Float64Array(lane.length);
+    for (let k = lane.length - 2; k >= 0; k--) {
+      out[k] = out[k + 1] + Math.hypot(lane[k + 1].x - lane[k].x, lane[k + 1].y - lane[k].y);
+    }
+    return out;
+  };
+
   const bandRadius = new Float64Array(arrival.orbitBands);
   for (let b = 0; b < arrival.orbitBands; b++) {
     bandRadius[b] = cfg.egg.membraneRadius + (b + 0.5) * arrival.bandSpacing;
@@ -137,6 +150,7 @@ export function buildArena(cfg: ArenaConfig, arrival: ArrivalConfig = ARRIVAL): 
     arrivalRadius: cfg.egg.membraneRadius + arrival.orbitBands * arrival.bandSpacing,
     bandRadius,
     lanes: [blue, red],
+    laneSuffix: [blue.map(suffix), red.map(suffix)],
     spawn: [s, redSpawn],
   };
 }

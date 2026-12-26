@@ -7,7 +7,7 @@ import { DEFAULT_SPEED, DEMO, type PlaybackSpeed } from '../config/demo';
 import { DEFAULT_PRESET, type PresetName } from '../config/presets';
 import { RENDER, type RenderQualityName } from '../config/render';
 import { SIM } from '../config/sim';
-import { buildUrlSearch, defaultUrlOptions, type UrlOptions } from '../config/url';
+import { buildUrlSearch, defaultUrlOptions, type AppMode, type UrlOptions } from '../config/url';
 
 export interface DemoSettings {
   readonly preset: PresetName;
@@ -69,9 +69,10 @@ export function diffSettings(current: DemoSettings, next: DemoSettings): Setting
 export const RESTARTING_SETTINGS: readonly (keyof DemoSettings)[] = ['preset', 'seed'];
 
 /** Shareable query string for the current settings (defaults omitted). */
-export function settingsToSearch(s: DemoSettings): string {
+export function settingsToSearch(s: DemoSettings, mode: AppMode = 'simulation'): string {
   const d = defaultSettings();
-  const toUrl = (x: DemoSettings): UrlOptions => ({
+  const toUrl = (x: DemoSettings, m: AppMode): UrlOptions => ({
+    mode: m,
     preset: x.preset,
     seed: x.seed,
     quality: x.quality,
@@ -80,5 +81,8 @@ export function settingsToSearch(s: DemoSettings): string {
     showStats: x.showStats,
     autoRestart: x.autoRestart,
   });
-  return buildUrlSearch(toUrl(s), { ...defaultUrlOptions(), ...toUrl(d) });
+  const url = toUrl(s, mode);
+  // A player match never restarts automatically, so the flag is not part of its URL.
+  if (mode === 'match') url.autoRestart = null;
+  return buildUrlSearch(url, { ...defaultUrlOptions(), ...toUrl(d, 'simulation') });
 }

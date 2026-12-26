@@ -9,13 +9,17 @@
  *   ?quality=high|low
  *   ?speed=0.25|0.5|1|2
  *   ?debug=lanes,stats           comma-separated
- *   ?autorestart=true|false
+ *   ?autorestart=true|false     (simulation mode only)
+ *   ?mode=sim|match              autonomous simulation (default) or player match
  */
 import { DEFAULT_SPEED, MAX_SEED, PLAYBACK_SPEEDS, type PlaybackSpeed } from './demo';
 import { DEFAULT_PRESET, PRESETS, type PresetName } from './presets';
 import type { RenderQualityName } from './render';
 
+export type AppMode = 'simulation' | 'match';
+
 export interface UrlOptions {
+  mode: AppMode;
   preset: PresetName;
   /** null = use the default seed. */
   seed: number | null;
@@ -32,10 +36,11 @@ export interface ParsedUrl {
   readonly warnings: string[];
 }
 
-const KNOWN = new Set(['preset', 'seed', 'quality', 'speed', 'debug', 'autorestart']);
+const KNOWN = new Set(['mode', 'preset', 'seed', 'quality', 'speed', 'debug', 'autorestart']);
 
 export function defaultUrlOptions(): UrlOptions {
   return {
+    mode: 'simulation',
     preset: DEFAULT_PRESET,
     seed: null,
     quality: null,
@@ -64,6 +69,12 @@ export function parseUrlOptions(search: string): ParsedUrl {
 
   for (const key of new Set(params.keys())) {
     if (!KNOWN.has(key)) warnings.push(`Ignoring unknown parameter "${key}".`);
+  }
+
+  const mode = params.get('mode');
+  if (mode !== null) {
+    if (mode === 'sim' || mode === 'match') options.mode = mode === 'sim' ? 'simulation' : 'match';
+    else reject('mode', mode, 'sim | match');
   }
 
   const preset = params.get('preset');
@@ -104,7 +115,9 @@ export function parseUrlOptions(search: string): ParsedUrl {
 
   const auto = params.get('autorestart');
   if (auto !== null) {
-    if (auto === 'true' || auto === 'false') options.autoRestart = auto === 'true';
+    if (options.mode === 'match') {
+      warnings.push('Ignoring autorestart (a player match never restarts automatically).');
+    } else if (auto === 'true' || auto === 'false') options.autoRestart = auto === 'true';
     else reject('autorestart', auto, 'true | false');
   }
 
@@ -114,6 +127,7 @@ export function parseUrlOptions(search: string): ParsedUrl {
 /** Builds a canonical query string; parameters equal to `defaults` are omitted. */
 export function buildUrlSearch(options: UrlOptions, defaults: UrlOptions): string {
   const p = new URLSearchParams();
+  if (options.mode !== defaults.mode) p.set('mode', options.mode === 'match' ? 'match' : 'sim');
   if (options.preset !== defaults.preset) p.set('preset', options.preset);
   if (options.seed !== null && options.seed !== defaults.seed) p.set('seed', String(options.seed));
   if (options.quality !== null && options.quality !== defaults.quality) {

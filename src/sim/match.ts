@@ -25,13 +25,22 @@ import { buildArena, isClear, mirrorX, TEAM_BLUE, TEAM_RED } from './arena';
 import { fnv1a, fnv1aU32, FNV_OFFSET_BASIS } from './hash';
 import { polyCos, polySin } from './poly';
 import { createRng, nextFloat, nextU32, range, type Rng } from './rng';
-import { allocateWorld, NO_BAND, resetStats, STATE_SWIMMING, type World } from './world';
+import { buildRimPoints } from './orders';
+import {
+  allocateWorld,
+  NO_BAND,
+  resetOrders,
+  resetStats,
+  STATE_SWIMMING,
+  type World,
+} from './world';
 
 /** Max deviation of the initial heading, as a fraction of the lateral unit vector. */
 const HEADING_JITTER = 0.35;
 
 export function createMatch(config: MatchConfig, seed: number): World {
   const world = allocateWorld(config, buildArena(config.arena));
+  buildRimPoints(world);
   resetMatch(world, seed);
   return world;
 }
@@ -59,6 +68,7 @@ export function resetMatch(world: World, seed: number): void {
   world.orbitBase.fill(0);
   world.orbitOmega.fill(0);
   world.arrivalTick.fill(-1);
+  resetOrders(world.orders, world.match);
 }
 
 /**
@@ -263,5 +273,54 @@ export function hashArrival(world: World): number {
   ]) {
     h = fnv1a(arr, h);
   }
+  return h;
+}
+
+/**
+ * Fingerprint of player orders and command groups (Phase 1C.1). Separate from
+ * hashWorld so its pinned pre-arrival values stay valid.
+ */
+export function hashOrders(world: World): number {
+  const o = world.orders;
+  let h = fnv1aU32(world.tick, FNV_OFFSET_BASIS);
+  h = fnv1aU32(o.active, h);
+  h = fnv1aU32(o.commandsApplied, h);
+  h = fnv1aU32(o.commandsRejected, h);
+  h = fnv1aU32(o.recoveries, h);
+  for (const arr of [
+    o.order,
+    o.group,
+    o.slotX,
+    o.slotY,
+    o.planeX,
+    o.planeY,
+    o.settleR,
+    o.orderTick,
+    o.progressRef,
+    o.stuckStrikes,
+    o.orderedSince,
+    o.groupActive,
+    o.groupTeam,
+    o.groupX,
+    o.groupY,
+    o.groupMembers,
+    o.groupIssueTick,
+    o.groupSeq,
+    o.outcomes,
+  ]) {
+    h = fnv1a(arr, h);
+  }
+  return h;
+}
+
+/** Fingerprint of the competitive result. */
+export function hashResult(world: World): number {
+  const m = world.match;
+  let h = fnv1aU32(world.tick, FNV_OFFSET_BASIS);
+  h = fnv1aU32(m.result, h);
+  h = fnv1aU32(m.reason, h);
+  h = fnv1aU32(m.resultTick >>> 0, h);
+  h = fnv1a(m.contacts, h);
+  h = fnv1a(m.contactUnit, h);
   return h;
 }

@@ -2,7 +2,10 @@
 
 Sperm Warfare is an early prototype of a real-time strategy game set in a microscopic world. Two armies of swimmers, **cyan** and **amber**, race through living tissue towards a single egg.
 
-**In the current version you watch rather than play.** Every swimmer steers itself. Direct control of your army is the next thing being built (see [Current limitations](#current-limitations)).
+There are two ways to run it:
+
+- **Simulation** (the default address): watch both armies steer themselves.
+- **Player match** (add `?mode=match` to the address): you command the cyan army against an autonomous amber army. The first army to touch the egg membrane wins. See [Playing a match](#3-playing-a-match).
 
 ## 1. Launch the game
 
@@ -36,19 +39,57 @@ What happens during a run:
 5. When 90% of all swimmers have arrived (or after 90 seconds), the run enters a short **observation period**. The status shows "Restarting in 6 s" and the orbits keep turning.
 6. The demonstration then **restarts automatically** with the next seed, which gives a slightly different race.
 
-## 3. Controls
+## 3. Playing a match
 
-| Key        | Mouse                        | Action                                        |
-| ---------- | ---------------------------- | --------------------------------------------- |
-| `Space`    | **Pause / Resume** button    | Pause or resume the simulation                |
-| `R`        | **Restart** button           | Restart from the beginning with the same seed |
-| `N`        | **New seed** button          | Start a new simulation with a random seed     |
-| —          | **0.25× 0.5× 1× 2×** buttons | Simulation speed                              |
-| `S`        | **Settings** button          | Open settings                                 |
-| `H` or `?` | **Help** button              | Show the in-game help                         |
-| `D`        | —                            | Show or hide the developer statistics         |
-| `F`        | **Fullscreen** button        | Toggle fullscreen                             |
-| `Esc`      | **×** on a panel             | Close the open panel                          |
+Open http://localhost:5173/?mode=match. The match starts **paused** at 0.5× speed, with a **Your mission** card listing the controls. Close the card with **×** and reopen it with `?`.
+
+You command **Cyan**. **Amber** swims on its own, exactly as in the simulation. The first army whose swimmer **touches the egg membrane** wins. If both touch on the same simulation tick, the match is a **draw**. It is also a draw if no swimmers are left, or after 5 minutes of simulated time.
+
+| Input           | Action                                                              |
+| --------------- | ------------------------------------------------------------------- |
+| Left click      | Select one of your swimmers (click empty water to deselect)         |
+| Left drag       | Select every one of your swimmers inside the box                    |
+| `Shift` + click | Add or remove one swimmer                                           |
+| `Shift` + drag  | Add a box to the selection                                          |
+| `Ctrl` + `A`    | Select all your swimmers                                            |
+| Right click     | Move the selection there                                            |
+| `A`             | The selection stops following orders and swims on its own           |
+| `Space`         | Start, pause or resume. You can select and give orders while paused |
+| `Esc`           | Close the open panel, otherwise clear the selection                 |
+| `R`             | Restart the match (same seed), back to the paused start             |
+
+How orders work:
+
+- A Move order sends the selected swimmers to the point you right-clicked, spread out in a loose formation. If you click on tissue, the point moves to the nearest open water.
+- **Once they get there, they carry on to the egg on their own.** A Move order is really "go via this point".
+- Orders given while paused are shown as pulsing markers and start when you press `Space`.
+- Swimmers move in a straight line towards their target and slide round tissue on the way. They do not plan routes yet. If a straight line runs into a fold between two lobes they stop making progress, give up the order and find their own way out.
+
+### Try this first
+
+These three results are checked by automated tests and a browser playtest. They use the default seed, 20261221, in a 1600×900 window.
+
+1. **Draw:** press `Space` and give no orders. Both leaders reach the egg on the same tick.
+2. **Victory:** while paused, drag a box over the **right-hand part of the cyan spawn**, roughly the third nearest the centre. Then right-click **in the middle of the central channel**, halfway between the lobes, and press `Space`. Your leaders cut the corner into the channel instead of swinging round its mouth, and win by about half a second.
+3. **Defeat:** press `R`, then `Ctrl` + `A`, right-click the **far left flank** next to the left lobe, and press `Space`. Your whole army takes the long way round, and amber wins easily.
+
+Sending flank swimmers into the channel does **not** help: the fastest channel swimmers already lead the race.
+
+## 4. Controls
+
+| Key     | Mouse                        | Action                                                      |
+| ------- | ---------------------------- | ----------------------------------------------------------- |
+| `Space` | **Pause / Resume** button    | Pause or resume the simulation                              |
+| `R`     | **Restart** button           | Restart from the beginning with the same seed               |
+| `N`     | **New seed** button          | Start a new simulation with a random seed (simulation only) |
+| —       | **0.25× 0.5× 1× 2×** buttons | Simulation speed                                            |
+| `S`     | **Settings** button          | Open settings                                               |
+| `?`     | **Help** button              | Show the in-game help                                       |
+| `D`     | —                            | Show or hide the developer statistics                       |
+| `F`     | **Fullscreen** button        | Toggle fullscreen                                           |
+| `Esc`   | **×** on a panel             | Close the open panel                                        |
+
+`H` does nothing yet: it is reserved for a future Hold order. The match controls are listed in [Playing a match](#3-playing-a-match).
 
 Shortcuts are ignored while you are typing in a settings field, and holding a key down does not repeat its action.
 
@@ -60,7 +101,7 @@ Shortcuts are ignored while you are typing in a settings field, and holding a ke
 
 While paused, everything freezes: swimmers, tail animation, the clock and the restart countdown. Help and settings still work. Switching to another browser tab also pauses the game, and it resumes when you come back unless you had paused it yourself.
 
-## 4. Understanding the screen
+## 5. Understanding the screen
 
 - **Team panels** (top left for cyan, top right for amber):
   - the army's size;
@@ -81,7 +122,7 @@ While paused, everything freezes: swimmers, tail animation, the clock and the re
   - rendering CPU time;
   - dropped ticks and collision fallbacks.
 
-## 5. Settings and population presets
+## 6. Settings and population presets
 
 Open **Settings** (`S`). The game pauses while the panel is open. **Apply** confirms your changes and **Cancel** discards them. Either way, the game goes back to running or paused, whichever it was before.
 
@@ -115,7 +156,7 @@ Open **Settings** (`S`). The game pauses while the panel is open. **Apply** conf
 
 Combine them with `&`, for example `?preset=small&seed=42&quality=high&speed=1`. Invalid values are ignored: the default is used instead, and the browser console shows a short warning.
 
-## 6. Troubleshooting performance
+## 7. Troubleshooting performance
 
 - **Check the numbers.** Press `D` and look at **fps**. On a typical laptop with 1,000 per army it should be close to your monitor's refresh rate.
 - **Choppy motion:**
@@ -129,10 +170,10 @@ Combine them with `&`, for example `?preset=small&seed=42&quality=high&speed=1`.
   - try another browser.
 - **High-resolution screens:** the game caps its internal resolution at 1.5× to stay smooth.
 
-## 7. Current limitations
+## 8. Current limitations
 
-- **No player control yet.** You cannot select or command swimmers, move the camera or zoom. These come in the next phase (1C).
-- **No winner.** Reaching the egg's orbit is a demonstration of arrival, not a victory. Combat, competitive win/lose rules and draws are planned.
+- **Early player match.** There is no main menu yet: open a match with `?mode=match`. The camera cannot zoom or pan yet. Move orders go in a straight line without route planning, so an order into a fold between lobes ends early (the swimmers recover on their own). Route planning, the camera, the menu and a full result screen are the next steps.
+- **No combat.** The match is a race to the egg membrane. In the simulation, reaching the egg's orbit is a demonstration, not a victory.
 - **Experimental presets.** 5,000 and 10,000 per army do not yet meet the performance targets (60 FPS with a simulation tick under 8 ms).
 - **Display.** Built for desktop browsers with a keyboard and mouse. Narrow and portrait windows work, but touch controls are not designed yet.
 - **No sound.**

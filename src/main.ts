@@ -1,9 +1,16 @@
-import { buildMatchConfig, LOOP } from './config';
-import { DEMO, nextSeed, MAX_SEED } from './config/demo';
+import { buildMatchConfig, LOOP, MATCH_RULES, SIM_RULES } from './config';
+import { LANE_FLANK } from './config/arena';
+import { INPUT } from './config/input';
+import { DEMO, nextSeed, MAX_SEED, type PlaybackSpeed } from './config/demo';
 import { RENDER, RENDER_QUALITY, type RenderQualityName } from './config/render';
 import { parseUrlOptions } from './config/url';
 import { keyAction, type KeyAction } from './app/keys';
 import { DemoLifecycle } from './app/lifecycle';
+import { MatchController } from './app/match-controller';
+import { MatchLifecycle } from './app/match-lifecycle';
+import { PointerGesture } from './input/pointer';
+import { createOrderLayer, queuedMoves } from './render/order-layer';
+import { createSelectionLayer, type SelectionLayer } from './render/selection-layer';
 import { PauseState } from './app/pause';
 import { diffSettings, settingsFromUrl, settingsToSearch, type DemoSettings } from './app/settings';
 import { FixedStepClock } from './loop/clock';
@@ -18,6 +25,18 @@ import { Container } from 'pixi.js';
 import {
   arrivedCount,
   createMatch,
+  ORDER_MOVE,
+  OUTCOME_CANCELLED,
+  OUTCOME_COMPLETED,
+  OUTCOME_INVALID,
+  OUTCOME_STUCK,
+  OUTCOME_SUPERSEDED,
+  OUTCOME_TIMEOUT,
+  REASON_NO_RACERS,
+  REASON_TIME_LIMIT,
+  RESULT_BLUE,
+  RESULT_DRAW,
+  RESULT_NONE,
   resetMatch,
   step,
   swimmingCount,
@@ -25,7 +44,13 @@ import {
   TEAM_RED,
   type World,
 } from './sim';
-import { createHud, type DebugModel, type HudModel, type UiAction } from './ui/hud';
+import {
+  createHud,
+  type DebugModel,
+  type HudModel,
+  type ResultView,
+  type UiAction,
+} from './ui/hud';
 
 /**
  * Entry point and demonstration controller (app layer).
@@ -120,6 +145,15 @@ async function main(): Promise<void> {
     console.warn(`URL parameters: ${parsed.warnings.join(' ')} Using defaults for those values.`);
   }
   let settings: DemoSettings = settingsFromUrl(parsed.options);
+  /** Simulation (1B.4 demonstration) or player match (Phase 1C.1). Fixed per page load in Checkpoint A. */
+  const mode = parsed.options.mode;
+  const isMatch = mode === 'match';
+  if (isMatch && !new URLSearchParams(location.search).has('speed')) {
+    settings = { ...settings, speed: INPUT.matchSpeed as PlaybackSpeed };
+  }
+  const rules = isMatch ? MATCH_RULES : SIM_RULES;
+  const matchConfig = (): ReturnType<typeof buildMatchConfig> =>
+    buildMatchConfig(settings.preset, undefined, { rules });
 
   const pause = new PauseState();
   const hud = createHud(hudEl, {
@@ -142,7 +176,7 @@ async function main(): Promise<void> {
   }
 
   // ------------------------------------------------------------ scene
-  let world = createMatch(buildMatchConfig(settings.preset), settings.seed);
+  let world = createMatch(matchConfig(), settings.seed);
   let visuals = buildVisuals(world, settings.quality, renderer, settings.showLanes);
   let swarm: SwarmLayer = createSwarmLayer(world, visuals.atlas);
   const slots = {
@@ -152,7 +186,18 @@ async function main(): Promise<void> {
     egg: new Container(),
     near: new Container(),
   };
-  renderer.world.addChild(slots.arena, slots.far, slots.swarm, slots.egg, slots.near);
+  const overlay = new Container();
+  renderer.world.addChild(slots.arena, slots.far, slots.swarm, slots.egg, slots.near, overlay);
+
+  // Player-match input pipeline and feedback layers (unused in simulation mode).
+  const controller = new MatchController(world, renderer.camera);
+  const matchLife = new MatchLifecycle();
+  let selectionLayer: SelectionLayer = createSelectionLayer(world.capacity);
+  const orderLayer = createOrderLayer();
+  overlay.addChild(selectionLayer.rings, orderLayer.container);
+  renderer.app.stage.addChild(selectionLayer.screen);
+  let queuedCache: { x: number; y: number }[] = [];
+  let queuedCount = -1;
   const attachVisuals = (): void => {
     slots.arena.addChild(visuals.arena.container);
     slots.far.addChild(visuals.far.container);
@@ -181,7 +226,7 @@ async function main(): Promise<void> {
 
   // --------------------------------------------------------- lifecycle
   const syncUrl = (): void => {
-    const url = `${location.pathname}${settingsToSearch(settings)}${location.hash}`;
+    const url = `${location.pathname}${settingsToSearch(settings, mode)}${location.hash}`;
     if (url !== `${location.pathname}${location.search}${location.hash}`) {
       history.replaceState(null, '', url);
     }
@@ -191,6 +236,16 @@ async function main(): Promise<void> {
   const restart = (seed: number): void => {
     settings = { ...settings, seed: seed >>> 0 };
     resetMatch(world, settings.seed);
+    controller.reset();
+    queuedCount = -1;
+    if (isMatch) {
+      // Back to the paused briefing at tick 0.
+      matchLife.reset();
+      hud.showResult(null);
+      hud.setControlsVisible(true);
+      pause.set('manual', true);
+      clock.pause();
+    }
     swarm.reset(world);
     clock.reset();
     if (!pause.paused) clock.resume(performance.now());
@@ -203,9 +258,14 @@ async function main(): Promise<void> {
 
   const rebuildPopulation = (): void => {
     swarm.destroy();
-    world = createMatch(buildMatchConfig(settings.preset), settings.seed);
+    world = createMatch(matchConfig(), settings.seed);
     swarm = createSwarmLayer(world, visuals.atlas);
     slots.swarm.addChild(swarm.container);
+    controller.setWorld(world);
+    selectionLayer.destroy();
+    selectionLayer = createSelectionLayer(world.capacity);
+    overlay.addChildAt(selectionLayer.rings, 0);
+    renderer.app.stage.addChild(selectionLayer.screen);
   };
 
   const rebuildQuality = (): void => {
@@ -250,7 +310,23 @@ async function main(): Promise<void> {
   function runAction(action: UiAction | KeyAction): void {
     switch (action) {
       case 'togglePause':
+        if (isMatch) {
+          if (matchLife.phase === 'ended') break;
+          if (matchLife.phase === 'briefing') {
+            matchLife.start();
+            hud.setControlsVisible(false);
+          }
+        }
         setPauseReason('manual', !pause.manual);
+        break;
+      case 'selectAll':
+        controller.selectAll();
+        refreshHud();
+        break;
+      case 'resumeAutonomy':
+        controller.resume();
+        queuedCount = -1;
+        refreshHud();
         break;
       case 'restart':
         restart(world.seed);
@@ -273,7 +349,8 @@ async function main(): Promise<void> {
         else void document.documentElement.requestFullscreen?.().catch(() => undefined);
         break;
       case 'close':
-        hud.closeTop();
+        if (!hud.closeTop() && isMatch) controller.clearSelection();
+        refreshHud();
         break;
     }
   }
@@ -289,6 +366,7 @@ async function main(): Promise<void> {
     status: 'running',
     countdown: null,
     seed: settings.seed,
+    match: isMatch ? { briefing: true, selected: 0, ordered: 0, queued: 0 } : null,
   };
   const debugModel: DebugModel = {
     buildId: __BUILD_ID__,
@@ -306,6 +384,7 @@ async function main(): Promise<void> {
     renderP95: 0,
     dropped: 0,
     fallbacks: 0,
+    orders: '',
   };
   let ticksSinceHud = 0;
   let lastHud = performance.now();
@@ -320,8 +399,19 @@ async function main(): Promise<void> {
     }
     hudModel.elapsed = world.tick / rate;
     hudModel.speed = settings.speed;
-    hudModel.status = pause.paused ? 'paused' : lifecycle.phase;
-    hudModel.countdown = lifecycle.countdown(world.tick);
+    if (hudModel.match) {
+      controller.selection.prune(world, TEAM_BLUE);
+      hudModel.match.briefing = matchLife.phase === 'briefing';
+      hudModel.match.selected = controller.selection.count;
+      hudModel.match.ordered = world.orders.active;
+      hudModel.match.queued = controller.queue.pending.length;
+      hudModel.status =
+        matchLife.phase === 'ended' ? 'complete' : pause.paused ? 'paused' : 'running';
+      hudModel.countdown = null;
+    } else {
+      hudModel.status = pause.paused ? 'paused' : lifecycle.phase;
+      hudModel.countdown = lifecycle.countdown(world.tick);
+    }
     hudModel.seed = world.seed;
     hud.update(hudModel);
 
@@ -342,6 +432,10 @@ async function main(): Promise<void> {
       debugModel.renderP95 = renderTimes.percentile(95);
       debugModel.dropped = clock.droppedTotal;
       debugModel.fallbacks = st.totalCollisionFallbacks;
+      const oc = world.orders.outcomes;
+      debugModel.orders = isMatch
+        ? `done ${oc[OUTCOME_COMPLETED]} · repl ${oc[OUTCOME_SUPERSEDED]} · cancel ${oc[OUTCOME_CANCELLED]} · stuck ${oc[OUTCOME_STUCK]} · timeout ${oc[OUTCOME_TIMEOUT]} · invalid ${oc[OUTCOME_INVALID]} · cmds ${world.orders.commandsApplied}/${world.orders.commandsRejected}${controller.log.complete ? '' : ' · LOG INCOMPLETE'}`
+        : 'n/a';
       hud.updateDebug(debugModel);
     }
     ticksSinceHud = 0;
@@ -359,6 +453,21 @@ async function main(): Promise<void> {
     const advance = clock.advance(now);
     let alpha = advance.alpha;
     for (let k = 0; k < advance.ticks; k++) {
+      if (isMatch) {
+        if (!matchLife.canTick) break;
+        const t0 = performance.now();
+        step(world, controller.commandsForStep());
+        tickTimes.push(performance.now() - t0);
+        ticksSinceHud++;
+        queuedCount = -1;
+        if (world.match.result !== RESULT_NONE) {
+          matchLife.end();
+          hud.showResult(resultView());
+          refreshHud();
+          break;
+        }
+        continue;
+      }
       const t0 = performance.now();
       step(world);
       tickTimes.push(performance.now() - t0);
@@ -370,6 +479,8 @@ async function main(): Promise<void> {
         break;
       }
     }
+    if (isMatch && matchLife.phase === 'ended') alpha = 1;
+    controller.alpha = alpha;
     const dt =
       lastFrame === null || clock.paused
         ? 0
@@ -383,6 +494,15 @@ async function main(): Promise<void> {
     visuals.arena.update(renderTime);
     visuals.far.update(renderTime);
     visuals.near.update(renderTime);
+    if (isMatch) {
+      selectionLayer.sync(world, controller.selection, alpha, renderer.camera);
+      const pending = controller.queue.pending;
+      if (pending.length !== queuedCount) {
+        queuedCount = pending.length;
+        queuedCache = queuedMoves(world, pending);
+      }
+      orderLayer.sync(world, TEAM_BLUE, queuedCache, renderer.camera, now / 1000);
+    }
     renderTimes.push(performance.now() - r0);
 
     if (now - lastHud >= hudInterval) refreshHud();
@@ -392,17 +512,20 @@ async function main(): Promise<void> {
   // ------------------------------------------------------------ input
   const onKeyDown = (e: KeyboardEvent): void => {
     const target = e.target instanceof HTMLElement ? e.target : null;
-    const action = keyAction({
-      key: e.key,
-      code: e.code,
-      repeat: e.repeat,
-      ctrlKey: e.ctrlKey,
-      metaKey: e.metaKey,
-      altKey: e.altKey,
-      isComposing: e.isComposing,
-      targetTag: target?.tagName,
-      targetEditable: target?.isContentEditable,
-    });
+    const action = keyAction(
+      {
+        key: e.key,
+        code: e.code,
+        repeat: e.repeat,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        isComposing: e.isComposing,
+        targetTag: target?.tagName,
+        targetEditable: target?.isContentEditable,
+      },
+      mode,
+    );
     if (action === null) {
       // Swallow auto-repeat of handled keys (e.g. holding Space) so nothing else reacts.
       if (e.repeat && e.code === 'Space' && !target?.closest('input, textarea, select')) {
@@ -410,11 +533,114 @@ async function main(): Promise<void> {
       }
       return;
     }
-    if (action === 'close' && !hud.settingsOpen && !hud.helpVisible) return;
+    if (
+      action === 'close' &&
+      !hud.settingsOpen &&
+      !hud.helpVisible &&
+      !(isMatch && (hud.controlsVisible || controller.selection.count > 0))
+    ) {
+      return;
+    }
     e.preventDefault();
     runAction(action);
   };
   window.addEventListener('keydown', onKeyDown);
+
+  // ------------------------------------------------- battlefield pointer
+  const canvas = renderer.app.canvas;
+  const gesture = new PointerGesture(INPUT.dragThresholdPx);
+  const local = (e: PointerEvent | MouseEvent): { x: number; y: number } => {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const blocked = (): boolean => hud.settingsOpen || hud.helpVisible;
+  const onPointerDown = (e: PointerEvent): void => {
+    if (!isMatch || blocked()) return;
+    const p = local(e);
+    if (!gesture.down(e.button, p.x, p.y, e.shiftKey)) return;
+    canvas.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+  const onPointerMove = (e: PointerEvent): void => {
+    if (!gesture.active) return;
+    const p = local(e);
+    gesture.move(p.x, p.y);
+    selectionLayer.setBox(gesture.boxActive ? gesture.box : null);
+  };
+  const onPointerUp = (e: PointerEvent): void => {
+    if (!gesture.active) return;
+    const p = local(e);
+    const g = gesture.up(e.button, p.x, p.y);
+    selectionLayer.setBox(null);
+    if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
+    if (!g) return;
+    if (g.type === 'click') controller.click(g.x, g.y, g.shift);
+    else if (g.type === 'box') controller.box(g.x0, g.y0, g.x1, g.y1, g.shift);
+    else {
+      const fb = controller.move(g.x, g.y);
+      if (fb.status !== 'none') orderLayer.ping(fb.x, fb.y, fb.status !== 'invalid');
+      queuedCount = -1;
+    }
+    refreshHud();
+  };
+  const onPointerCancel = (): void => {
+    gesture.cancel();
+    selectionLayer.setBox(null);
+  };
+  const onContextMenu = (e: MouseEvent): void => {
+    if (isMatch) e.preventDefault();
+  };
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerCancel);
+  canvas.addEventListener('lostpointercapture', onPointerCancel);
+  canvas.addEventListener('contextmenu', onContextMenu);
+  canvas.tabIndex = 0;
+  canvas.setAttribute('aria-label', isMatch ? 'Battlefield: player match' : 'Battlefield');
+  if (isMatch) canvas.style.touchAction = 'none';
+
+  function resultView(): ResultView {
+    const m = world.match;
+    const rate = world.config.sim.tickRate;
+    const time = `Simulated time ${(m.resultTick / rate).toFixed(1)} s`;
+    const lines: string[] = [];
+    const describe = (team: number): string => {
+      const i = m.contactUnit[team];
+      if (i < 0) return '';
+      const lane = world.lane[i] === LANE_FLANK ? 'outer flank' : 'central channel';
+      const who = team === TEAM_BLUE ? 'Your racer' : 'Amber’s racer';
+      if (world.orders.order[i] === ORDER_MOVE)
+        return `${who} touched the egg under your Move order.`;
+      if (world.orders.orderedSince[i] >= 0) {
+        return `${who} touched the egg after your order, finishing via the ${lane}.`;
+      }
+      return `${who} touched the egg swimming on its own via the ${lane}.`;
+    };
+    let outcome: ResultView['outcome'] = 'draw';
+    let title = 'DRAW';
+    if (m.result === RESULT_BLUE) {
+      outcome = 'victory';
+      title = 'VICTORY';
+      lines.push(describe(TEAM_BLUE));
+    } else if (m.result === RESULT_DRAW) {
+      if (m.reason === REASON_NO_RACERS) lines.push('Neither army has racers left.');
+      else if (m.reason === REASON_TIME_LIMIT) lines.push('Time limit reached.');
+      else {
+        lines.push('Both armies touched the egg on the same simulation tick.');
+        lines.push(describe(TEAM_BLUE), describe(TEAM_RED));
+      }
+    } else {
+      outcome = 'defeat';
+      title = 'DEFEAT';
+      lines.push(describe(TEAM_RED));
+    }
+    lines.push(time);
+    lines.push(
+      `Swimmers: Cyan ${swimmingCount(world, TEAM_BLUE)} · Amber ${swimmingCount(world, TEAM_RED)} · Orders given ${controller.log.length}${controller.log.complete ? '' : '+'}`,
+    );
+    return { outcome, title, lines: lines.filter(Boolean) };
+  }
 
   const onVisibility = (): void => {
     lastFrame = null;
@@ -432,6 +658,11 @@ async function main(): Promise<void> {
   resizeObserver.observe(hudEl);
   for (const child of Array.from(hudEl.children)) resizeObserver.observe(child);
   window.addEventListener('resize', updateInsets);
+  hud.setMode(mode);
+  if (isMatch) {
+    hud.setControlsVisible(true);
+    setPauseReason('manual', true);
+  }
   updateInsets();
   syncUrl();
   refreshHud();
@@ -474,8 +705,30 @@ async function main(): Promise<void> {
         return pause.paused;
       },
       get phase() {
-        return lifecycle.phase;
+        return isMatch ? matchLife.phase : lifecycle.phase;
       },
+      get mode() {
+        return mode;
+      },
+      get match() {
+        return {
+          result: world.match.result,
+          reason: world.match.reason,
+          resultTick: world.match.resultTick,
+          contacts: Array.from(world.match.contacts),
+          selected: controller.selection.count,
+          ordered: world.orders.active,
+          queued: controller.queue.pending.length,
+          logged: controller.log.length,
+          logComplete: controller.log.complete,
+          outcomes: Array.from(world.orders.outcomes),
+        };
+      },
+      /** World point -> canvas CSS px (for automated pointer playtests). */
+      toScreen: (x: number, y: number) => ({
+        x: renderer.camera.worldToScreenX(x),
+        y: renderer.camera.worldToScreenY(y),
+      }),
       restart: () => restart(world.seed),
     };
   }
@@ -484,6 +737,14 @@ async function main(): Promise<void> {
   import.meta.hot?.dispose(() => {
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('keydown', onKeyDown);
+    canvas.removeEventListener('pointerdown', onPointerDown);
+    canvas.removeEventListener('pointermove', onPointerMove);
+    canvas.removeEventListener('pointerup', onPointerUp);
+    canvas.removeEventListener('pointercancel', onPointerCancel);
+    canvas.removeEventListener('lostpointercapture', onPointerCancel);
+    canvas.removeEventListener('contextmenu', onContextMenu);
+    selectionLayer.destroy();
+    orderLayer.destroy();
     window.removeEventListener('resize', updateInsets);
     resizeObserver.disconnect();
     renderer.app.ticker.remove(onFrame);

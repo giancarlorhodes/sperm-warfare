@@ -2,6 +2,7 @@ import { ARENA } from './arena';
 import { ARRIVAL, type ArrivalConfig } from './arrival';
 import { DEFAULT_PRESET, DEFAULT_SIZING, PRESETS, type PresetName, type Sizing } from './presets';
 import { RACER, RACER_SCALED_KEYS, type RacerConfig } from './racer';
+import { ORDERS, SIM_RULES, type MatchRules, type OrdersConfig } from './rules';
 import { SIM } from './sim';
 
 /** Everything createMatch needs. Pure data: safe to pass to tests, benches and workers. */
@@ -9,6 +10,9 @@ export interface MatchConfig {
   readonly arena: typeof ARENA;
   /** Demonstration arrival zone and orbit bands (not a victory rule). */
   readonly arrival: ArrivalConfig;
+  /** Simulation mode (demo arrival, no commands) or player match (competitive). */
+  readonly rules: MatchRules;
+  readonly orders: OrdersConfig;
   readonly racer: RacerConfig;
   readonly sim: typeof SIM;
   readonly perTeam: number;
@@ -21,7 +25,7 @@ export interface MatchConfig {
 export function buildMatchConfig(
   preset: PresetName = DEFAULT_PRESET,
   sizing: Sizing = DEFAULT_SIZING,
-  overrides: { perTeam?: number } = {},
+  overrides: { perTeam?: number; rules?: MatchRules } = {},
 ): MatchConfig {
   const def = PRESETS[preset];
   const scale = sizing === 'scaled' ? def.racerScale : 1;
@@ -30,6 +34,8 @@ export function buildMatchConfig(
   return {
     arena: ARENA,
     arrival: ARRIVAL,
+    rules: overrides.rules ?? SIM_RULES,
+    orders: ORDERS,
     racer,
     sim: SIM,
     perTeam: overrides.perTeam ?? def.perTeam,
@@ -43,4 +49,5 @@ export { ARENA } from './arena';
 export { ARRIVAL } from './arrival';
 export { PRESETS } from './presets';
 export { RACER } from './racer';
+export { MATCH_RULES, ORDERS, SIM_RULES, type MatchRules } from './rules';
 export { LOOP, SIM } from './sim';

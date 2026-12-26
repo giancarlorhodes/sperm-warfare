@@ -33,8 +33,27 @@ export interface TeamView {
   arrived: number;
 }
 
+/** Player-match information (null in simulation mode). */
+export interface MatchView {
+  /** Paused at tick 0 before the first start. */
+  briefing: boolean;
+  /** Selected friendly swimmers. */
+  selected: number;
+  /** Friendly swimmers currently following a Move order. */
+  ordered: number;
+  /** Commands waiting for the match to resume. */
+  queued: number;
+}
+
+export interface ResultView {
+  readonly outcome: 'victory' | 'defeat' | 'draw';
+  readonly title: string;
+  readonly lines: readonly string[];
+}
+
 export interface HudModel {
   teams: [TeamView, TeamView];
+  match: MatchView | null;
   /** Elapsed simulated seconds. */
   elapsed: number;
   speed: PlaybackSpeed;
@@ -60,6 +79,8 @@ export interface DebugModel {
   renderP95: number;
   dropped: number;
   fallbacks: number;
+  /** Player-match order outcomes and command counters ('n/a' in simulation). */
+  orders: string;
 }
 
 export interface HudCallbacks {
@@ -82,6 +103,14 @@ export interface Hud {
   readonly settingsOpen: boolean;
   setHelpVisible(visible: boolean): void;
   readonly helpVisible: boolean;
+  /** Switches labels, help and controls between simulation and player match. */
+  setMode(mode: 'simulation' | 'match'): void;
+  /** Compact controls card (player match). */
+  setControlsVisible(visible: boolean): void;
+  readonly controlsVisible: boolean;
+  /** Match result banner, or null to hide it. */
+  showResult(result: ResultView | null): void;
+  readonly resultVisible: boolean;
   /** Closes the topmost open panel. Returns false if nothing was open. */
   closeTop(): boolean;
   /** Heights (CSS px) of the top and bottom bars. */
@@ -160,12 +189,19 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
       title: 'Racers that reached the egg (orbiting or absorbed)',
     });
     s2.append(el('span', 'label', 'Arrived '), arr);
-    stats.append(s1, s2);
+    const sel = el('span', 'num');
+    const s3 = el('span', 'stat sel-stat', '', { title: 'Your selected swimmers' });
+    s3.append(el('span', 'label', 'Selected '), sel);
+    s3.hidden = true;
+    stats.append(s1, s2, s3);
     const bar = el('div', 'team-bar', '', { 'aria-hidden': 'true' });
     const fill = el('div', 'team-bar-fill');
     bar.append(fill);
     panel.append(head, stats, bar);
-    return { panel, pop, swim, arr, fill, lastFill: -1 };
+    const you = el('span', 'you-badge', 'You', { title: 'You command this army' });
+    you.hidden = true;
+    head.insertBefore(you, pop);
+    return { panel, pop, swim, arr, fill, lastFill: -1, s2, s3, sel, you };
   });
   const center = el('div', 'hud-center');
   const title = el('h1', 'title', 'Sperm Warfare');
@@ -237,7 +273,7 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     speedBtns[next].focus();
   });
   const settingsBtn = button('Settings', '⚙', 'S', 'toggleSettings');
-  const helpBtn = button('Help', '?', 'H', 'toggleHelp');
+  const helpBtn = button('Help', '?', '?', 'toggleHelp');
   const fullBtn = button('Fullscreen', '⛶', 'F', 'toggleFullscreen');
   const sep = (): HTMLElement => el('span', 'sep', '', { 'aria-hidden': 'true' });
   bottom.append(
@@ -276,6 +312,7 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     ['renderP95', 'render cpu p95'],
     ['dropped', 'dropped ticks'],
     ['fallbacks', 'collision fallbacks'],
+    ['orders', 'orders'],
   ];
   const dl = el('dl');
   for (const [key, label] of debugLabels) {
@@ -483,14 +520,45 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     cb.onApplySettings(draft);
   });
 
+  // -------------------------------------------------- controls card (match)
+  const card = el('aside', 'controls-card', '', { 'aria-label': 'Match controls' });
+  card.hidden = true;
+  const cardHead = el('div', 'card-head');
+  cardHead.append(el('div', 'panel-title', 'Your mission'));
+  const cardClose = el('button', 'close', '×', { type: 'button', 'aria-label': 'Hide controls' });
+  cardHead.append(cardClose);
+  const cardBody = el('div', 'card-body');
+  cardBody.innerHTML = CONTROLS_HTML;
+  card.append(cardHead, cardBody);
+  cardClose.addEventListener('click', () => setControls(false));
+
+  // ---------------------------------------------------- result banner (match)
+  const result = el('div', 'result', '', {
+    role: 'dialog',
+    'aria-modal': 'false',
+    'aria-labelledby': 'result-title',
+  });
+  result.hidden = true;
+  const resultTitle = el('h2', 'result-title', '', { id: 'result-title' });
+  const resultLines = el('div', 'result-lines');
+  const resultActions = el('div', 'dialog-actions');
+  const againBtn = el('button', 'small primary', 'Restart match (R)', { type: 'button' });
+  againBtn.addEventListener('click', () => cb.onAction('restart'));
+  resultActions.append(againBtn);
+  result.append(resultTitle, resultLines, resultActions);
+
   // ---------------------------------------------------------------- error
   const errorBox = el('div', 'fatal', '', { role: 'alert' });
   errorBox.hidden = true;
 
-  root.append(top, bottom, debug, help.box, settings.box, errorBox);
+  root.append(top, bottom, debug, card, result, help.box, settings.box, errorBox);
 
   // ------------------------------------------------------------ behaviour
   let opener: HTMLElement | null = null;
+  let modeValue: 'simulation' | 'match' = 'simulation';
+  function setControls(visible: boolean): void {
+    card.hidden = !visible;
+  }
   let settingsOpen = false;
   let helpOpen = false;
   const remember = (): void => {
@@ -535,7 +603,7 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     cb.onSettingsOpen(false);
   }
 
-  let lastPaused: boolean | null = null;
+  let lastPaused: string | null = null;
   let lastSpeed = -1;
   return {
     update(m) {
@@ -545,6 +613,7 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
         setText(e.pop, fmtInt(v.population));
         setText(e.swim, fmtInt(v.swimming));
         setText(e.arr, fmtInt(v.arrived));
+        if (m.match && t === 0) setText(e.sel, fmtInt(m.match.selected));
         const f = v.population > 0 ? Math.round((v.arrived / v.population) * 1000) / 10 : 0;
         if (f !== e.lastFill) {
           e.lastFill = f;
@@ -554,6 +623,17 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
       setText(time, fmtTime(m.elapsed));
       setText(speedChip, fmtSpeed(m.speed));
       let s = STATUS_TEXT[m.status];
+      if (m.match) {
+        const q =
+          m.match.queued > 0
+            ? ` · ${m.match.queued} order${m.match.queued > 1 ? 's' : ''} queued`
+            : '';
+        if (m.match.briefing) s = `Paused · press Space to start${q}`;
+        else if (m.status === 'paused') s = `Tactical pause${q}`;
+        else if (m.status === 'complete') s = 'Match over';
+        else
+          s = m.match.ordered > 0 ? `Running · ${fmtInt(m.match.ordered)} under orders` : 'Running';
+      }
       if (m.status === 'observing' && m.countdown !== null) {
         s = `Restarting in ${Math.ceil(m.countdown)} s`;
       } else if (m.status === 'paused' && m.countdown !== null) {
@@ -562,9 +642,14 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
       setText(status, s);
       if (status.dataset.state !== m.status) status.dataset.state = m.status;
       const paused = m.status === 'paused';
-      if (paused !== lastPaused) {
-        lastPaused = paused;
-        const label = paused ? 'Resume' : 'Pause';
+      const briefing = m.match?.briefing === true;
+      // A finished match is frozen: Space is ignored, so the button is disabled.
+      const over = m.match !== null && m.status === 'complete';
+      const pauseKey = `${paused}:${briefing}:${over}`;
+      if (pauseKey !== lastPaused) {
+        lastPaused = pauseKey;
+        const label = briefing ? 'Start' : paused ? 'Resume' : 'Pause';
+        pauseBtn.disabled = over;
         setText(pauseBtn.querySelector('.icon') as HTMLElement, paused ? '▶' : '❚❚');
         setText(pauseBtn.querySelector('.ctl-label') as HTMLElement, label);
         pauseBtn.setAttribute('aria-label', label);
@@ -598,6 +683,7 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
         renderP95: `${f(m.renderP95)} ms`,
         dropped: fmtInt(m.dropped),
         fallbacks: fmtInt(m.fallbacks),
+        orders: m.orders,
       };
       for (const [key] of debugLabels) setText(debugRows[key], text[key]);
     },
@@ -616,6 +702,42 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     get helpVisible() {
       return helpOpen;
     },
+    setMode(next) {
+      modeValue = next;
+      const match = next === 'match';
+      setText(mode, match ? 'Player match' : 'Simulation');
+      mode.title = match ? 'You command Cyan; Amber is autonomous' : 'Autonomous simulation mode';
+      newSeedBtn.hidden = match;
+      teamEls[0].you.hidden = !match;
+      for (const e of teamEls) e.s2.hidden = match;
+      teamEls[0].s3.hidden = !match;
+      help.body.innerHTML = match ? MATCH_HELP_HTML : HELP_HTML;
+      bottom.setAttribute('aria-label', match ? 'Match controls' : 'Simulation controls');
+      root.classList.toggle('mode-match', match);
+      if (!match) {
+        setControls(false);
+        result.hidden = true;
+      }
+      lastPaused = null;
+    },
+    setControlsVisible: setControls,
+    get controlsVisible() {
+      return !card.hidden;
+    },
+    showResult(r) {
+      if (!r) {
+        result.hidden = true;
+        return;
+      }
+      result.dataset.outcome = r.outcome;
+      setText(resultTitle, r.title);
+      resultLines.replaceChildren(...r.lines.map((l) => el('p', '', l)));
+      result.hidden = false;
+      againBtn.focus();
+    },
+    get resultVisible() {
+      return !result.hidden;
+    },
     closeTop() {
       if (settingsOpen) {
         closeSettings();
@@ -623,6 +745,10 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
       }
       if (helpOpen) {
         setHelp(false);
+        return true;
+      }
+      if (modeValue === 'match' && !card.hidden) {
+        setControls(false);
         return true;
       }
       return false;
@@ -656,13 +782,47 @@ Nothing is controlled by you yet: every swimmer steers itself.</p>
   <tr><td><kbd>R</kbd></td><td>Restart with the same seed</td></tr>
   <tr><td><kbd>N</kbd></td><td>New simulation with a new seed</td></tr>
   <tr><td><kbd>S</kbd></td><td>Settings: population, quality, speed, seed</td></tr>
-  <tr><td><kbd>H</kbd> or <kbd>?</kbd></td><td>This help</td></tr>
+  <tr><td><kbd>?</kbd></td><td>This help</td></tr>
   <tr><td><kbd>D</kbd></td><td>Developer statistics</td></tr>
   <tr><td><kbd>F</kbd></td><td>Fullscreen</td></tr>
   <tr><td><kbd>Esc</kbd></td><td>Close panels</td></tr>
 </table>
 <p>The buttons along the bottom do the same with the mouse. Speed (0.25× to 2×) changes how fast simulated time passes, not how the swimmers behave: the same seed always plays out the same way.</p>
 <p>Larger populations (5,000 and 10,000 per army) are <strong>experimental</strong> and may not run smoothly.</p>
-<h3>Coming next</h3>
-<p class="fine">Direct army control (selecting and moving your swimmers), camera zoom and pan, combat and competitive win/lose conditions are upcoming features. They are <strong>not</strong> available yet.</p>
+<h3>Play it yourself</h3>
+<p class="fine">A first playable match is available at <code>?mode=match</code>: you command Cyan against an autonomous Amber. Camera zoom and pan, a main menu and combat are upcoming features.</p>
+`;
+
+const CONTROLS_HTML = `
+<p>You command <strong class="c0">Cyan</strong>. <strong class="c1">Amber</strong> swims on its own.
+The first army to <strong>touch the egg membrane</strong> wins.</p>
+<table class="keys">
+  <tr><td>Click</td><td>Select a swimmer</td></tr>
+  <tr><td>Drag</td><td>Select a group</td></tr>
+  <tr><td><kbd>Shift</kbd></td><td>Add to / remove from the selection</td></tr>
+  <tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select all your swimmers</td></tr>
+  <tr><td>Right-click</td><td>Move the selection there</td></tr>
+  <tr><td><kbd>A</kbd></td><td>Selection resumes swimming on its own</td></tr>
+  <tr><td><kbd>Space</kbd></td><td>Start / pause (you can give orders while paused)</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Clear the selection</td></tr>
+  <tr><td><kbd>R</kbd></td><td>Restart the match</td></tr>
+</table>
+<p class="fine">After a Move order, swimmers continue to the egg on their own. Press <kbd>?</kbd> for help.</p>
+`;
+
+const MATCH_HELP_HTML = `
+<p class="lead"><strong>Sperm Warfare</strong> · Current mode: <strong>Player match</strong></p>
+<p>You command the <span class="sw sw-0"></span><strong>Cyan</strong> swarm. <span class="sw sw-1"></span><strong>Amber</strong> is autonomous and uses exactly the same movement rules.
+The first army whose swimmer <strong>touches the egg membrane</strong> wins. If both touch it on the same simulation tick, the match is a draw.</p>
+<h3>How a match works</h3>
+<ul>
+  <li>The match starts <strong>paused</strong> at 0.5× speed. Look around, select swimmers and give orders, then press <kbd>Space</kbd>.</li>
+  <li>Orders given while paused are <strong>queued</strong> (pulsing marker) and start the moment the match resumes.</li>
+  <li>A Move order sends the selected swimmers to the destination in a loose formation. When they get there, they continue to the egg on their own, from where they are.</li>
+  <li>Left alone, half of each army takes the short central channel and half takes its long outer flank.</li>
+</ul>
+<h3>Controls</h3>
+${CONTROLS_HTML.replace(/<p[\s\S]*?<\/p>/, '')}
+<h3>Not yet available</h3>
+<p class="fine">Camera zoom and pan, path planning around the tissue (orders currently move in a straight line and slide around obstacles), a main menu and Hold (<kbd>H</kbd>) come in later checkpoints.</p>
 `;

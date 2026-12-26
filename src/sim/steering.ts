@@ -11,7 +11,7 @@ import { TEAM_RED } from './arena';
 import { hash32 } from './hash';
 import { sampleSeparationNeighbors } from './neighbors';
 import { hashSigned, valueNoise1D } from './noise';
-import { STATE_SWIMMING, type World } from './world';
+import { ORDER_NONE, STATE_SWIMMING, type World } from './world';
 
 /** Squared distance below which two units count as exactly overlapping. */
 const COINCIDENT_D2 = 1e-6;
@@ -40,7 +40,10 @@ export function computeSteering(world: World): void {
   const racer = world.config.racer;
   const arena = world.arena;
   const { posX, posY, headX, headY, desX, desY, desSpeed, pushX, pushY, state, alive } = world;
-  const { nbIdx, nbD2, perTeam } = world;
+  const { nbIdx, nbD2, perTeam, speed, turnS } = world;
+  const order = world.orders.order;
+  const orders = world.config.orders;
+  const tickRate = world.config.sim.tickRate;
   const sepR = racer.separationRadius;
   const bodyR = racer.radius;
   const touch = bodyR * 2;
@@ -65,13 +68,22 @@ export function computeSteering(world: World): void {
     const y = posY[i];
     const isRed = world.team[i] === TEAM_RED;
 
-    // --- Seek the lane slot of the current waypoint.
-    updateWaypoint(world, i);
-    const wp = arena.lanes[world.team[i]][world.lane[i]][world.waypoint[i]];
-    const off = world.laneOffset[i] * wp.halfWidth;
-    let sx = wp.x - wp.dirY * off - x;
-    let sy = wp.y + wp.dirX * off - y;
+    // --- Seek: the order's formation slot, otherwise the lane slot of the current waypoint.
+    const ordered = order[i] !== ORDER_NONE;
+    let sx: number;
+    let sy: number;
+    if (ordered) {
+      sx = world.orders.slotX[i] - x;
+      sy = world.orders.slotY[i] - y;
+    } else {
+      updateWaypoint(world, i);
+      const wp = arena.lanes[world.team[i]][world.lane[i]][world.waypoint[i]];
+      const off = world.laneOffset[i] * wp.halfWidth;
+      sx = wp.x - wp.dirY * off - x;
+      sy = wp.y + wp.dirX * off - y;
+    }
     let sl = Math.sqrt(sx * sx + sy * sy);
+    const seekDist = sl;
     if (sl < 1e-9) {
       sx = headX[i];
       sy = headY[i];
@@ -181,6 +193,19 @@ export function computeSteering(world: World): void {
     const align = headX[i] * ax + headY[i] * ay;
     const f = racer.turnSpeedFactor;
     desSpeed[i] = world.maxSpeed[i] * (f + (1 - f) * (align > 0 ? align : 0));
+    if (ordered) {
+      // Anti-circling: slow down only if the slot lies inside the unit's
+      // turning circle and well off its heading; pass-through keeps full speed.
+      const omega = turnS[i] * tickRate;
+      const v = speed[i];
+      if (
+        seekDist < (orders.turnCircleFactor * v) / omega &&
+        headX[i] * sx + headY[i] * sy < orders.circleAngleCos
+      ) {
+        const limit = (omega * seekDist) / 2;
+        if (limit < desSpeed[i]) desSpeed[i] = limit;
+      }
+    }
 
     // Bound the overlap push to one body radius per tick.
     const pl = Math.sqrt(px * px + py * py);

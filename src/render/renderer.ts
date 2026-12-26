@@ -1,14 +1,17 @@
 import { Application, Container } from 'pixi.js';
 import { ARENA } from '../config/arena';
 import { RENDER } from '../config/render';
+import { Camera } from './camera';
 
 export interface GameRenderer {
   readonly app: Application;
-  /** World-space root, fitted to the screen. Phase 1C replaces the fixed fit with a camera. */
+  /** World-space root, positioned by the camera. */
   readonly world: Container;
+  /** The shared screen <-> world transform (CSS px). */
+  readonly camera: Camera;
   /**
    * Screen space (CSS px) reserved by the HUD at the top and bottom. The arena
-   * is fitted into the remaining area so the HUD never covers it.
+   * is fitted into the remaining area so the HUD does not cover it.
    */
   setInsets(top: number, bottom: number): void;
   destroy(): void;
@@ -30,32 +33,27 @@ export async function createRenderer(container: HTMLElement): Promise<GameRender
   const world = new Container();
   app.stage.addChild(world);
 
-  // Fit the whole arena to the window between the HUD insets, preserving its aspect ratio.
-  let insetTop = 0;
-  let insetBottom = 0;
-  const fit = (): void => {
-    const { width, height } = app.screen;
-    const top = Math.min(insetTop, height * 0.4);
-    const bottom = Math.min(insetBottom, height * 0.3);
-    const avail = Math.max(1, height - top - bottom);
-    const scale = Math.min(width / ARENA.width, avail / ARENA.height) * RENDER.arenaFitMargin;
-    world.scale.set(scale);
-    world.position.set((width - ARENA.width * scale) / 2, top + (avail - ARENA.height * scale) / 2);
+  const camera = new Camera(ARENA.width, ARENA.height, RENDER.arenaFitMargin);
+  const apply = (): void => {
+    // app.screen is in CSS px (autoDensity), the same space as pointer events.
+    camera.setViewport(app.screen.width, app.screen.height);
+    world.scale.set(camera.scale);
+    world.position.set(camera.offsetX, camera.offsetY);
   };
-  fit();
-  app.renderer.on('resize', fit);
+  apply();
+  app.renderer.on('resize', apply);
 
   return {
     app,
     world,
+    camera,
     setInsets(top, bottom) {
-      if (top === insetTop && bottom === insetBottom) return;
-      insetTop = top;
-      insetBottom = bottom;
-      fit();
+      if (top === camera.insetTop && bottom === camera.insetBottom) return;
+      camera.setInsets(top, bottom);
+      apply();
     },
     destroy() {
-      app.renderer.off('resize', fit);
+      app.renderer.off('resize', apply);
       app.destroy({ removeView: true }, { children: true, texture: true });
     },
   };

@@ -128,7 +128,6 @@ describe('keyboard shortcuts', () => {
     expect(keyAction(key('KeyR'))).toBe('restart');
     expect(keyAction(key('KeyN'))).toBe('newSeed');
     expect(keyAction(key('KeyD'))).toBe('toggleDebug');
-    expect(keyAction(key('KeyH'))).toBe('toggleHelp');
     expect(keyAction(key('KeyS'))).toBe('toggleSettings');
     expect(keyAction(key('KeyF'))).toBe('toggleFullscreen');
     expect(keyAction(key('Escape'))).toBe('close');
@@ -164,8 +163,32 @@ describe('keyboard shortcuts', () => {
     expect(keyAction(key('KeyD', { altKey: true }))).toBeNull();
   });
 
-  it('reserves A for Phase 1C (resume autonomy): no action yet', () => {
-    expect(RESERVED_KEYS).toContain('KeyA');
+  // Phase 1C.1 (approved): H moved from help to a reserved future Hold key in
+  // both modes; help is `?`. A now resumes autonomy in a player match.
+  it('reserves H for Hold in both modes (help is ?)', () => {
+    expect(RESERVED_KEYS).toContain('KeyH');
+    expect(keyAction(key('KeyH'))).toBeNull();
+    expect(keyAction(key('KeyH'), 'match')).toBeNull();
+    expect(keyAction({ ...key('Slash'), key: '?' }, 'match')).toBe('toggleHelp');
+  });
+
+  it('maps the player-match keys', () => {
+    expect(keyAction(key('KeyA'), 'match')).toBe('resumeAutonomy');
     expect(keyAction(key('KeyA'))).toBeNull();
+    expect(keyAction(key('KeyA', { ctrlKey: true }), 'match')).toBe('selectAll');
+    expect(keyAction(key('KeyA', { metaKey: true }), 'match')).toBe('selectAll');
+    expect(keyAction(key('Space'), 'match')).toBe('togglePause');
+    expect(keyAction(key('KeyR'), 'match')).toBe('restart');
+    expect(keyAction(key('KeyN'), 'match')).toBeNull();
+    expect(keyAction(key('Escape'), 'match')).toBe('close');
+  });
+
+  it('never captures Ctrl+A while typing or outside a match', () => {
+    expect(keyAction(key('KeyA', { ctrlKey: true }))).toBeNull();
+    expect(keyAction(key('KeyA', { ctrlKey: true, targetTag: 'INPUT' }), 'match')).toBeNull();
+    expect(keyAction(key('KeyA', { ctrlKey: true, targetEditable: true }), 'match')).toBeNull();
+    expect(keyAction(key('KeyA', { ctrlKey: true, repeat: true }), 'match')).toBeNull();
+    expect(keyAction(key('KeyA', { ctrlKey: true, altKey: true }), 'match')).toBeNull();
+    expect(keyAction(key('KeyA', { targetTag: 'INPUT' }), 'match')).toBeNull();
   });
 });

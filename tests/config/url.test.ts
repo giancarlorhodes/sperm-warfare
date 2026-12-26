@@ -22,6 +22,7 @@ describe('URL parameters', () => {
     );
     expect(r.warnings).toEqual([]);
     expect(r.options).toEqual({
+      mode: 'simulation', // 1C.1: the mode parameter (default simulation)
       preset: 'small',
       seed: 42,
       quality: 'high',

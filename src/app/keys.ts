@@ -4,9 +4,12 @@
  * intact), or on auto-repeat. Space on a focused button presses that button
  * (standard keyboard activation) instead of toggling pause.
  *
- * Reserved for Phase 1C (deliberately unmapped now): A = resume autonomy.
- * Note: architecture.md proposes H = hold for 1C; H is help in 1B.4, so 1C
- * must pick one (see TASKS 1C).
+ * Modes: 'simulation' (the 1B.4 demonstration) and 'match' (player control).
+ * Match adds A = resume autonomy and Ctrl+A = select all friendly swimmers
+ * (the only modifier shortcut; never while typing). N (new seed) is
+ * simulation only.
+ *
+ * H is RESERVED for the future Hold command in both modes; help is `?`.
  */
 export type KeyAction =
   | 'togglePause'
@@ -16,7 +19,11 @@ export type KeyAction =
   | 'toggleHelp'
   | 'toggleSettings'
   | 'toggleFullscreen'
-  | 'close';
+  | 'close'
+  | 'selectAll'
+  | 'resumeAutonomy';
+
+export type KeyMode = 'simulation' | 'match';
 
 export interface KeyInput {
   readonly key: string;
@@ -32,7 +39,7 @@ export interface KeyInput {
 }
 
 /** Keys reserved for future gameplay; they map to nothing for now. */
-export const RESERVED_KEYS: readonly string[] = ['KeyA'];
+export const RESERVED_KEYS: readonly string[] = ['KeyH'];
 
 const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 /** Focused elements that Space / Enter must activate natively (keyboard accessibility). */
@@ -42,8 +49,19 @@ export function isTypingTarget(e: KeyInput): boolean {
   return e.targetEditable === true || (e.targetTag !== undefined && TYPING_TAGS.has(e.targetTag));
 }
 
-export function keyAction(e: KeyInput): KeyAction | null {
-  if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return null;
+export function keyAction(e: KeyInput, mode: KeyMode = 'simulation'): KeyAction | null {
+  if (e.isComposing) return null;
+  // Ctrl/Cmd+A selects all friendly swimmers in a match (browser select-all elsewhere and while typing).
+  if (
+    mode === 'match' &&
+    e.code === 'KeyA' &&
+    (e.ctrlKey || e.metaKey) &&
+    !e.altKey &&
+    !isTypingTarget(e)
+  ) {
+    return e.repeat ? null : 'selectAll';
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return null;
   if (e.code === 'Escape' || e.key === 'Escape') return 'close';
   if (isTypingTarget(e) || e.repeat) return null;
   // A focused button is pressed with Space (or Enter); do not hijack it for pause.
@@ -56,11 +74,11 @@ export function keyAction(e: KeyInput): KeyAction | null {
     case 'KeyR':
       return 'restart';
     case 'KeyN':
-      return 'newSeed';
+      return mode === 'simulation' ? 'newSeed' : null;
+    case 'KeyA':
+      return mode === 'match' ? 'resumeAutonomy' : null;
     case 'KeyD':
       return 'toggleDebug';
-    case 'KeyH':
-      return 'toggleHelp';
     case 'KeyS':
       return 'toggleSettings';
     case 'KeyF':

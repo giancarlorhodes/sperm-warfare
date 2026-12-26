@@ -26,6 +26,118 @@ export const STATE_ABSORBED = 2;
 /** orbitBand value for a unit that is not orbiting. */
 export const NO_BAND = 255;
 
+/** Per-unit order kinds (orders.order). */
+export const ORDER_NONE = 0;
+export const ORDER_MOVE = 1;
+/**
+ * Internal recovery move (not a player order): a resumed unit with no lane
+ * waypoint in sight first swims to a clear rim point beside the tissue.
+ */
+export const ORDER_RECOVER = 2;
+
+/** How an order ended (orders.outcomes index; developer diagnostics). */
+export const OUTCOME_COMPLETED = 0;
+export const OUTCOME_SUPERSEDED = 1;
+export const OUTCOME_CANCELLED = 2;
+export const OUTCOME_STUCK = 3;
+export const OUTCOME_TIMEOUT = 4;
+/** A unit ID in a command that was rejected (wrong team, out of range, not swimming). */
+export const OUTCOME_INVALID = 5;
+export const OUTCOME_COUNT = 6;
+
+/** Rim points per obstacle circle (see OrderState.rimX). */
+export const RIM_DIRECTIONS = 8;
+
+/** Rim storage: 8 per circle plus 2 crease points per circle pair. */
+export function rimCapacity(circles: number): number {
+  return circles * RIM_DIRECTIONS + circles * (circles - 1);
+}
+
+/** Competitive match result (match.result). */
+export const RESULT_NONE = 0;
+export const RESULT_BLUE = 1;
+export const RESULT_RED = 2;
+export const RESULT_DRAW = 3;
+
+/** Why the match ended (match.reason). */
+export const REASON_NONE = 0;
+export const REASON_CONTACT = 1;
+export const REASON_NO_RACERS = 2;
+export const REASON_TIME_LIMIT = 3;
+
+/**
+ * Player orders and command groups (Phase 1C.1). Per-unit arrays are sized to
+ * capacity; groups come from a preallocated pool. Only units with
+ * order === ORDER_MOVE use the other per-unit fields.
+ */
+export interface OrderState {
+  readonly order: Uint8Array;
+  /** Group index, or -1. */
+  readonly group: Int16Array;
+  /** Absolute world position of the unit's formation slot. */
+  readonly slotX: Float32Array;
+  readonly slotY: Float32Array;
+  /** Unit normal of the slot's completion plane (direction from issue position to slot). */
+  readonly planeX: Float32Array;
+  readonly planeY: Float32Array;
+  /** Plane completion only counts within this distance of the slot. */
+  readonly settleR: Float32Array;
+  /** Tick the current order was applied. */
+  readonly orderTick: Int32Array;
+  /** Distance to the slot at the start of the current stuck window. */
+  readonly progressRef: Float32Array;
+  /** Consecutive stuck windows without enough progress. */
+  readonly stuckStrikes: Uint8Array;
+  /** Tick of the unit's most recent Move order, or -1 if it was never ordered. */
+  readonly orderedSince: Int32Array;
+  /** Units that currently have an order (skips the order pass entirely when 0). */
+  active: number;
+  /** Incremented whenever orders or groups change (renderers redraw markers). */
+  version: number;
+
+  readonly groupActive: Uint8Array;
+  readonly groupTeam: Uint8Array;
+  readonly groupX: Float32Array;
+  readonly groupY: Float32Array;
+  readonly groupMembers: Int32Array;
+  readonly groupIssueTick: Int32Array;
+  /** Sequence number of the command that created the group. */
+  readonly groupSeq: Int32Array;
+
+  /** Cumulative order outcomes per OUTCOME_* for the match. */
+  readonly outcomes: Int32Array;
+  commandsApplied: number;
+  commandsRejected: number;
+  /** Internal recovery moves started (units resumed with no waypoint in sight). */
+  recoveries: number;
+
+  /** Static rim points around the tissue (recovery targets), and their count. */
+  readonly rimX: Float32Array;
+  readonly rimY: Float32Array;
+  rimCount: number;
+
+  /** Hex-lattice formation offsets (unit spacing), nearest the centre first. */
+  readonly slotTableX: Float32Array;
+  readonly slotTableY: Float32Array;
+  /** Scratch for command application (never hashed). */
+  readonly scratchIds: Int32Array;
+  readonly scratchKey: Float64Array;
+  readonly scratchSlot: Int32Array;
+  readonly scratchSlotKey: Float64Array;
+}
+
+/** Competitive result. Stays RESULT_NONE in simulation (demo) mode. */
+export interface MatchState {
+  result: number;
+  reason: number;
+  /** world.tick at which the result was decided, or -1. */
+  resultTick: number;
+  /** Units of each team that touched the membrane on the deciding tick. */
+  readonly contacts: Int32Array;
+  /** Lowest ID per team that touched the membrane on the deciding tick, or -1. */
+  readonly contactUnit: Int32Array;
+}
+
 /** Uniform spatial grid, rebuilt every tick with a counting sort. */
 export interface Grid {
   readonly cellSize: number;
@@ -138,6 +250,33 @@ export interface World {
   readonly nbKey: Uint32Array;
 
   readonly stats: SimStats;
+  readonly orders: OrderState;
+  readonly match: MatchState;
+}
+
+/**
+ * Hex-lattice points with unit spacing, sorted by distance from the origin
+ * (ties by y, then x). Arithmetic only; built once per world.
+ */
+export function buildSlotTable(n: number): { x: Float32Array; y: Float32Array } {
+  const rowH = Math.sqrt(3) / 2;
+  const radius = Math.ceil(Math.sqrt((n * rowH) / Math.PI)) + 2;
+  const pts: [number, number, number][] = [];
+  for (let j = -radius * 2; j <= radius * 2; j++) {
+    for (let i = -radius * 2; i <= radius * 2; i++) {
+      const x = i + ((j & 1) !== 0 ? 0.5 : 0);
+      const y = j * rowH;
+      pts.push([x * x + y * y, y, x]);
+    }
+  }
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  const x = new Float32Array(n);
+  const y = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    x[k] = pts[k][2];
+    y[k] = pts[k][1];
+  }
+  return { x, y };
 }
 
 export function allocateWorld(config: MatchConfig, arena: Arena): World {
@@ -153,6 +292,8 @@ export function allocateWorld(config: MatchConfig, arena: Arena): World {
   const cells = cols * rows;
   const k = config.racer.separationNeighborCap;
   const slots = TEAM_COUNT * LANE_COUNT;
+  const groups = config.orders.maxGroups;
+  const slotTable = buildSlotTable(perTeam);
   const bands = config.arrival.orbitBands;
   const bandCapacity = new Int32Array(bands);
   const slot = config.arrival.slotSpacing * config.racerScale;
@@ -227,7 +368,82 @@ export function allocateWorld(config: MatchConfig, arena: Arena): World {
       absorbed: new Int32Array(TEAM_COUNT),
       bandFill: new Int32Array(TEAM_COUNT * bands),
     },
+    orders: {
+      order: u8(),
+      group: new Int16Array(capacity).fill(-1),
+      slotX: f32(),
+      slotY: f32(),
+      planeX: f32(),
+      planeY: f32(),
+      settleR: f32(),
+      orderTick: new Int32Array(capacity),
+      progressRef: f32(),
+      stuckStrikes: u8(),
+      orderedSince: new Int32Array(capacity).fill(-1),
+      active: 0,
+      version: 0,
+      groupActive: new Uint8Array(groups),
+      groupTeam: new Uint8Array(groups),
+      groupX: new Float32Array(groups),
+      groupY: new Float32Array(groups),
+      groupMembers: new Int32Array(groups),
+      groupIssueTick: new Int32Array(groups),
+      groupSeq: new Int32Array(groups),
+      outcomes: new Int32Array(OUTCOME_COUNT),
+      commandsApplied: 0,
+      commandsRejected: 0,
+      recoveries: 0,
+      rimX: new Float32Array(rimCapacity(arena.obstacleX.length)),
+      rimY: new Float32Array(rimCapacity(arena.obstacleX.length)),
+      rimCount: 0,
+      slotTableX: slotTable.x,
+      slotTableY: slotTable.y,
+      scratchIds: new Int32Array(perTeam),
+      scratchKey: new Float64Array(perTeam),
+      scratchSlot: new Int32Array(perTeam),
+      scratchSlotKey: new Float64Array(perTeam),
+    },
+    match: {
+      result: RESULT_NONE,
+      reason: REASON_NONE,
+      resultTick: -1,
+      contacts: new Int32Array(TEAM_COUNT),
+      contactUnit: new Int32Array(TEAM_COUNT).fill(-1),
+    },
   };
+}
+
+/** Clears all orders, groups and the match result (used by resetMatch). */
+export function resetOrders(o: OrderState, m: MatchState): void {
+  o.order.fill(ORDER_NONE);
+  o.group.fill(-1);
+  o.slotX.fill(0);
+  o.slotY.fill(0);
+  o.planeX.fill(0);
+  o.planeY.fill(0);
+  o.settleR.fill(0);
+  o.orderTick.fill(0);
+  o.progressRef.fill(0);
+  o.stuckStrikes.fill(0);
+  o.orderedSince.fill(-1);
+  o.active = 0;
+  o.version++;
+  o.groupActive.fill(0);
+  o.groupTeam.fill(0);
+  o.groupX.fill(0);
+  o.groupY.fill(0);
+  o.groupMembers.fill(0);
+  o.groupIssueTick.fill(0);
+  o.groupSeq.fill(0);
+  o.outcomes.fill(0);
+  o.commandsApplied = 0;
+  o.commandsRejected = 0;
+  o.recoveries = 0;
+  m.result = RESULT_NONE;
+  m.reason = REASON_NONE;
+  m.resultTick = -1;
+  m.contacts.fill(0);
+  m.contactUnit.fill(-1);
 }
 
 /** Clears per-match counters (used by resetMatch). */

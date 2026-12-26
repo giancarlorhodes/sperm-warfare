@@ -24,20 +24,21 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. Press `H` in the game for help; see [HOW_TO_PLAY.md](HOW_TO_PLAY.md) for controls, settings and troubleshooting.
+Open http://localhost:5173. Add `?mode=match` to command the cyan army in a player match. Press `?` in the game for help; see [HOW_TO_PLAY.md](HOW_TO_PLAY.md) for controls, settings and troubleshooting.
 
 ### URL parameters
 
 Validated; invalid values fall back to the default with one console warning. The address bar is kept in sync with the current settings, so a copied link reproduces the same match.
 
-| Parameter     | Values                                                                               | Default    |
-| ------------- | ------------------------------------------------------------------------------------ | ---------- |
-| `preset`      | `small` (1,000/army), `medium` (5,000, experimental), `large` (10,000, experimental) | `small`    |
-| `seed`        | integer `0`..`4294967295`                                                            | `20261221` |
-| `quality`     | `high`, `low`                                                                        | `high`     |
-| `speed`       | `0.25`, `0.5`, `1`, `2`                                                              | `1`        |
-| `autorestart` | `true`, `false`                                                                      | `true`     |
-| `debug`       | `lanes`, `stats` (comma-separated)                                                   | off        |
+| Parameter     | Values                                                                               | Default                |
+| ------------- | ------------------------------------------------------------------------------------ | ---------------------- |
+| `mode`        | `sim` (watch), `match` (you command Cyan)                                            | `sim`                  |
+| `preset`      | `small` (1,000/army), `medium` (5,000, experimental), `large` (10,000, experimental) | `small`                |
+| `seed`        | integer `0`..`4294967295`                                                            | `20261221`             |
+| `quality`     | `high`, `low`                                                                        | `high`                 |
+| `speed`       | `0.25`, `0.5`, `1`, `2`                                                              | `1` (`0.5` in a match) |
+| `autorestart` | `true`, `false` (ignored in a match)                                                 | `true`                 |
+| `debug`       | `lanes`, `stats` (comma-separated)                                                   | off                    |
 
 Example: `http://localhost:5173/?preset=small&seed=42&quality=high&speed=1`.
 

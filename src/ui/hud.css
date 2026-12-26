@@ -560,7 +560,8 @@ kbd {
   background: #7ff0ff;
 }
 
-.hud .primary:disabled {
+.hud .primary:disabled,
+.hud .ctl:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
@@ -661,4 +662,116 @@ kbd {
   .speed-btn {
     transition: none;
   }
+}
+
+/* ------------------------------------------------- player match (1C.1) */
+.you-badge {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--cyan);
+  color: #02121a;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.mode-match .team-0 {
+  border-color: rgba(57, 230, 255, 0.45);
+}
+
+.controls-card {
+  pointer-events: auto;
+  position: absolute;
+  left: 12px;
+  top: 96px;
+  width: 290px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 12px 10px;
+  background: var(--panel-solid);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: 12px;
+}
+
+.controls-card .card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.controls-card .close {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.controls-card .close:hover,
+.controls-card .close:focus-visible {
+  color: var(--ink);
+}
+
+.controls-card p {
+  margin: 4px 0 6px;
+}
+
+.controls-card .keys td {
+  padding: 1px 6px 1px 0;
+}
+
+.c0 {
+  color: var(--cyan);
+}
+
+.c1 {
+  color: var(--amber);
+}
+
+.result {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%);
+  min-width: 300px;
+  max-width: calc(100vw - 32px);
+  padding: 16px 22px 14px;
+  text-align: center;
+  background: var(--panel-solid);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+}
+
+.result-title {
+  margin: 0 0 6px;
+  font-size: 30px;
+  letter-spacing: 0.18em;
+}
+
+.result[data-outcome='victory'] .result-title {
+  color: var(--cyan);
+}
+
+.result[data-outcome='defeat'] .result-title {
+  color: var(--amber);
+}
+
+.result[data-outcome='draw'] .result-title {
+  color: #ffe2d6;
+}
+
+.result-lines p {
+  margin: 2px 0;
+  color: var(--ink);
+}
+
+.result .dialog-actions {
+  justify-content: center;
+  margin-top: 12px;
 }

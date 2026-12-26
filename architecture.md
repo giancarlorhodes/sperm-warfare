@@ -50,7 +50,7 @@ Suggested starting mix is 60% Racers, 15% Blockers, 15% Hunters and 10% Guardian
 - A move order creates a **group**. The group shares one path through the waypoints. Each unit gets an individual **arrival slot**, its offset from the group centroid, compressed so the formation fits within a radius proportional to √n. Units go to their slots instead of piling onto one point.
 - A unit's order completes when it reaches its slot, or when it stalls beyond a configurable timeout.
 
-**Controls.** Drag to select friendly units. Right-click to move, H to hold (conflicts with the 1B.4 help key; to be resolved in 1C), A to resume autonomous behavior. Wheel zooms around the cursor, middle-drag pans, Space pauses. Provide 0.5×, 1×, 2× and restart controls. Show selected composition, survivors, casualties and a clear match result. Hold allows attacks in reach without pursuit.
+**Controls.** Drag to select friendly units. Right-click to move, H to hold (H is reserved for Hold since 1C.1; help moved to `?`), A to resume autonomous behavior. Wheel zooms around the cursor, middle-drag pans, Space pauses. Provide 0.5×, 1×, 2× and restart controls. Show selected composition, survivors, casualties and a clear match result. Hold allows attacks in reach without pursuit.
 
 Add energy and currents after the first combat test. Sprinting costs energy, drifting conserves it. Defer fog, staggered arrivals, immune hazards, extra roles, multiplayer, Android packaging and the evolutionary campaign. Later, campaign traits can supply match configuration without changing the simulation loop.
 
@@ -110,7 +110,7 @@ Keep browser APIs and PixiJS out of the simulation so tests and benchmarks run w
   5. Integrate movement.
   6. Resolve queued damage simultaneously.
   7. Check victory.
-- **Step signature (staged).** Phase 1B uses `step(world)`. The `commands` parameter is added in Phase 1C, along with the Command type.
+- **Step signature.** `step(world, commands = NO_COMMANDS)` (Phase 1C.1). Calls without commands behave exactly as the Phase 1B `step(world)`. Command application happens before the snapshot and grid rebuild (step 1 above).
 - **Two-pass steering.** Every unit computes its steering from the previous tick's state. All units integrate in a separate pass. Updating positions in the same pass would favour lower IDs, and so one team.
 - Break targeting ties by stable unit ID.
 - **Data layout.**
@@ -168,9 +168,9 @@ Implemented in `src/sim/arrival.ts`, configured in `src/config/arrival.ts`. This
   - Organic variation comes from per-unit speed (±30%), a fixed radial offset (±0.32 band) and a slow radial wobble (value noise), all from the unit's noise key.
 - **No interference:**
   - Orbiting units stay in the spatial grid, so they remain visible to future gameplay queries.
-  - **Separation sampling ignores every non-swimming unit**, so the halo never slows or deflects an incoming swimmer (tested: a swimmer reaches the zone on the same tick with and without a full halo). This is the "orbiters yield" rule in its simplest form.
+  - **Separation sampling ignores every non-swimming unit**, so the halo never pushes or deflects an incoming swimmer (tested: a swimmer reaches the zone on the same tick with and without a full halo). This is the "orbiters yield" rule in its simplest form. It is not complete independence: skipped orbiters still occupy grid cells and the candidate budget, so they can change **which** swimmers a nearby swimmer samples (listed under Simulation approximations).
   - Every grid entry examined, including skipped orbiters, counts towards `separationCandidateCap`, so a swimmer next to halo cells packed with orbiters still scans a bounded number of entries (tested). The bench's candidate counters include these skipped entries.
-  - Orbiters have no pairwise interactions at all, so orbit cost is O(orbiting) with a fixed cap.
+  - Orbiters have no pairwise interactions at all, so the work per orbiter is O(1). The orbit pass still iterates over the whole capacity each tick, so it is O(capacity), not strictly O(orbiting).
   - The zone is open water (tested clear of obstacles and walls by a margin), so orbiters skip collision.
 - **Overflow absorption:** when a team's quota is full, the arrival becomes `ABSORBED`:
   - speed 0, removed from the grid, skipped by every per-tick pass;
@@ -203,7 +203,7 @@ None of this lives in `src/sim/`. The simulation remains a pure function of (con
 - **Lifecycle** (`src/app/lifecycle.ts`):
   - `running` → `observing` when arrived ≥ 90% of the total population or simulated time ≥ 90 s.
   - After 6 simulated seconds of observation, the app restarts with `nextSeed` = seed + 1, wrapping from 2³²−1 to 0. Orbits and late arrivals continue during observation.
-  - With auto-restart off, the cycle ends in `complete` and keeps running until the user restarts.
+  - With auto-restart off, the cycle ends in `complete` ("Cycle complete"). The simulation keeps running (orbits continue) until the user restarts; it does not stop all animation.
   - Everything is counted in ticks, so pause and speed apply automatically.
 - **Restart and resources:**
   - A normal restart calls `resetMatch` (same buffers), `swarm.reset` (re-seeds tail animation, clears fades), `clock.reset` (partial tick, frame history and the dropped-tick total), `lifecycle.reset` and clears the timing statistics.
@@ -224,19 +224,18 @@ None of this lives in `src/sim/`. The simulation remains a pure function of (con
   - Invalid values fall back to the default with one console warning.
   - The app keeps the address bar in sync (`history.replaceState`, defaults omitted), so a copied URL reproduces the current match.
 - **Keyboard** (`src/app/keys.ts`):
-  - Space, R, N, S, H or ?, D, F, Escape.
+  - Space, R, N, S, ?, D, F, Escape. Match mode adds Ctrl/Cmd+A (select all) and A (resume autonomy); N is simulation-only.
   - Ignored while typing in a form field, with Ctrl/Cmd/Alt held, or on auto-repeat.
   - Space on a focused button presses that button (standard keyboard activation) instead of toggling pause; letter shortcuts still work.
   - The speed control is a radio group with one tab stop and arrow / Home / End keys. Help and settings are modal dialogs (`aria-modal`): Tab and Shift+Tab stay inside them, Escape closes them and focus returns to the control that opened them.
-  - **A is reserved** for "resume autonomy" in Phase 1C.
-  - **Open conflict for 1C:** this document's Controls section assigns H to _hold_, while 1B.4 uses H for help (as requested). Phase 1C must move one of them; suggested: help on `?`/F1 and H for hold.
+  - **H is reserved** for Hold (`RESERVED_KEYS`) and does nothing yet; help is on `?` in both modes (resolved in 1C.1).
 - **HUD** (`src/ui/hud.ts`, plain DOM and CSS, no framework):
   - Team panels, title, clock, speed and status, and a bottom control bar.
   - A developer overlay (`D`, off by default).
   - Help and settings panels with focus handling, ARIA labels and tooltips.
   - All elements are created once and updated at 4 Hz, writing only changed values.
   - No `backdrop-filter`: blurring the live canvas would be a full-screen post-process.
-  - The renderer fits the arena **between** the top and bottom bars (`setInsets`), so the HUD never covers the battlefield. A `ResizeObserver` keeps the insets correct when the bars wrap on narrow screens.
+  - The renderer fits the arena **between** the top and bottom bars (`setInsets`), so the HUD does not cover the battlefield at normal sizes. A `ResizeObserver` keeps the insets correct when the bars wrap on narrow screens. The insets are capped (top 40%, bottom 30% of the height), so on extreme layouts the bars can overlap the arena edge; clearance is not absolute.
 - **Presets:** `small` 1,000, `medium` 5,000 and `large` 10,000 per army. Medium and large are labelled **experimental** in the UI.
   - `scaled` sizing (the game) multiplies the racer body, interaction radii and orbit slot spacing by `racerScale`, so large armies fit the arena.
   - `fixed` sizing keeps scale-1 dimensions for like-for-like performance comparison. Benchmarks report both.
@@ -246,18 +245,56 @@ None of this lives in `src/sim/`. The simulation remains a pure function of (con
   - Start, win and loss states can be added as further `DemoPhase`-like states in the app layer.
   - Player commands will enter through `step(world, commands)` as planned.
 
+### Player match (Phase 1C.1, Checkpoint A)
+
+Entry: `?mode=match`. Simulation (the default URL) is unchanged; the menu arrives in Checkpoint C.
+
+- **Rules as config** (`src/config/rules.ts`). `MatchConfig.rules` is `SIM_RULES` (`arrival: 'demo'`, `commands: false`) or `MATCH_RULES` (`arrival: 'competitive'`, `commands: true`, `timeLimitSeconds: 300`). `step()` branches once per tick on `rules.arrival`: demo runs orbits and arrivals exactly as in 1B.4, competitive runs `checkVictory`. Movement, steering, collision and the grid are shared code for both modes and both teams.
+- **Tick order** (competitive): return if decided → apply commands → snapshot → grid → steering → integrate → `updateOrders` → `tick++` → `checkVictory`.
+- **Commands** (`src/sim/commands.ts`): `{ tick, seq, team, kind: CMD_MOVE | CMD_RESUME, ids, x, y }`.
+  - Applied when `cmd.tick === world.tick`, in (seq, array index) order, so a later command supersedes an earlier one whatever the array order. Other ticks are counted in `commandsRejected`.
+  - The whole command is rejected when commands are disabled, the match is decided, the team or kind is invalid, or the target is not finite.
+  - IDs are normalised in place (ascending, unique). Each ID must be in range, on `cmd.team`, alive and swimming; others count as `OUTCOME_INVALID`. An army can never order enemy units.
+  - App side (`src/input/command-queue.ts`): the queue's team is fixed (Blue). `issue` copies, sorts and dedupes the selection, so later selection changes cannot alter pending or logged commands. `take(tick)` hands commands to `step` and records them in the `CommandLog` (`src/loop/recorder.ts`, capped at `maxLoggedCommands`; on overflow it is flagged incomplete and `replay()` refuses it).
+- **Move orders** (`src/sim/orders.ts`), direct movement in Checkpoint A:
+  - The destination is clamped to the walls and, if inside tissue, projected to the nearest clear point (radial projection onto each expanded circle plus the pairwise crease intersections). The marker shows the adjusted point.
+  - A group is allocated from a preallocated pool (`maxGroups`). Members and hex-lattice slots (`formationSpacing` × `racerScale`, hashed jitter) are sorted on the axis across the approach direction, then each slot is pulled towards the destination until clear.
+  - Steering changes only the **seek target** (the slot instead of the lane waypoint). Wander, separation, avoidance and all movement limits stay active.
+  - Anti-circling: desired speed drops to `ω·d/2` only when the slot is inside the turning circle (`d < turnCircleFactor·v/ω`) **and** more than 45° off-heading. A unit heading through its slot never slows.
+  - Completion: within `arriveTolerance`, or past the slot's plane (normal = issue position → slot) **and** within `settleR = max(settleTolerances·arriveTolerance, group settle disc)`. A unit can never complete far from its slot.
+  - Stuck: progress is the best distance to the slot, sampled every `stuckWindowTicks` (3 s). A window with less than `stuckMinProgress` (12 wu) improvement is a strike; a unit within `settleR` with a strike has settled (COMPLETED); `stuckWindows` (2) consecutive strikes → STUCK. Sliding round a lobe counts as progress (tested).
+  - Timeout after `orderTimeoutSeconds` (30).
+  - Outcomes: COMPLETED, SUPERSEDED, CANCELLED (A key), STUCK, TIMEOUT, INVALID, counted in `orders.outcomes` (dev overlay). Every outcome except SUPERSEDED returns the unit to autonomy.
+  - `orderedSince[i]` records the tick of a unit's last order, for the result's route description.
+  - **Known limitation:** no path planning. A straight line into a concave crease between lobe circles ends STUCK; the unit then recovers (below). Checkpoint B adds the navigation graph.
+- **Resume autonomy:** the unit picks the lane waypoint minimising distance + remaining route length (`laneSuffix`), among waypoints it can see with `radius + resumeSightMargin` clearance; ties prefer the current lane, then the lane whose incoming segment passes closest. So a unit never returns to an earlier waypoint unnecessarily.
+  - If no waypoint is in sight, the unit gets an internal **recovery move** (`ORDER_RECOVER`, not a player order and not counted as an outcome) to a static rim point that sees a waypoint: 8 points round each obstacle circle, plus one **crease mouth** per circle pair (walked outward along the crease bisector until it sees a waypoint). The leg out to the rim only has to stay no closer to tissue than the unit already is. On arrival it resumes again. Only if no rim point is reachable is the cheapest waypoint used blind.
+- **Victory** (`src/sim/victory.ts`): each living swimming racer's **segment** from the previous to the current position (both valid after collision) is tested against a circle at the egg of radius `membraneRadius + racer.radius`. Contacts are counted per team over the whole tick: one team → that team wins; both → DRAW. Also DRAW when neither team has a swimmer, or at the time limit. After a result, `step` is a no-op. The demo arrival zone is never consulted.
+- **Hashes:** `hashWorld` is unchanged (pins `1073235744` and `1866876105` hold in Simulation mode); `hashOrders` covers order, group and outcome state; `hashResult` covers the result.
+- **App layer** (no sim mutation):
+  - `render/camera.ts`: one transform pair in CSS px for rendering, selection, orders and markers. DPR never enters gameplay maths. Fit-only in A (zoom and pan in B).
+  - `input/selection.ts`: a linear scan over **displayed** (interpolated) positions with the last frame's alpha, so selection matches the picture even though the grid is one tick stale. Pick radius is in screen px; ties go to the lower ID; never truncated.
+  - `input/pointer.ts`: click vs box by `dragThresholdPx`; right button orders; pointer capture; cancel aborts cleanly.
+  - `app/match-lifecycle.ts`: briefing (paused at tick 0, 0.5×) → running → ended. Restart clears selection, queue, log, orders, markers and result.
+  - Overlays: selection rings in one ParticleContainer, drag box and destination / queued markers as Graphics redrawn on change. No path lines in A.
+  - The result banner shows the outcome, the winner's simulated time and route ("after your order" / "swimming on its own" · channel / flank lane). It never shows a margin, because the match freezes at the first contact and the loser's time is not measured.
+- **Gameplay gate** (`tests/gameplay/playtest.test.ts`, real selection and command pipeline, seed 20261221, camera 1600×900): untouched → DRAW at tick 418; box over the right part of the Cyan spawn (world 1300–1720 × 2000–2360), Move to (2000, 1500) → VICTORY at 410 (8/8 probe seeds); Ctrl+A, Move to (330, 1300) → DEFEAT at 418. Reproduced in a browser with real CDP mouse events.
+
 ### Simulation approximations
 
 Any approximation that changes individual behavior must be listed here, with its config key.
 
-| Approximation                                                                                            | Scope                    | Config                                                    | Status             |
-| -------------------------------------------------------------------------------------------------------- | ------------------------ | --------------------------------------------------------- | ------------------ |
-| Neighbor cap for local separation                                                                        | Separation steering only | `separationNeighborCap`, `separationCandidateCap` (1B.2)  | Implemented (1B.2) |
-| Bounded collision push-out (exact two-circle crease corner) with last-valid-position fallback            | Obstacle collision       | `collisionIterations` (1B.2)                              | Implemented (1B.2) |
-| Polynomial (Taylor) rotation for turn-rate limiting (error < 1e-9 rad at the max per-tick angle)         | Heading integration      | (none)                                                    | Implemented (1B.2) |
-| Positional overlap push, capped at one body radius per tick                                              | Separation               | `overlapPush` (1B.2)                                      | Implemented (1B.2) |
-| Absorption of arrivals beyond each team's orbit-band quota                                               | Egg arrival (demo only)  | `arrival.orbitBands`, `bandSpacing`, `slotSpacing` (1B.4) | Implemented (1B.4) |
-| Orbiting units are kinematic: no separation or collision among them; swimmers ignore them for separation | Egg arrival (demo only)  | `arrival.*` (1B.4)                                        | Implemented (1B.4) |
+| Approximation                                                                                                    | Scope                    | Config                                                                                      | Status                     |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------- | -------------------------- |
+| Neighbor cap for local separation                                                                                | Separation steering only | `separationNeighborCap`, `separationCandidateCap` (1B.2)                                    | Implemented (1B.2)         |
+| Bounded collision push-out (exact two-circle crease corner) with last-valid-position fallback                    | Obstacle collision       | `collisionIterations` (1B.2)                                                                | Implemented (1B.2)         |
+| Polynomial (Taylor) rotation for turn-rate limiting (error < 1e-9 rad at the max per-tick angle)                 | Heading integration      | (none)                                                                                      | Implemented (1B.2)         |
+| Positional overlap push, capped at one body radius per tick                                                      | Separation               | `overlapPush` (1B.2)                                                                        | Implemented (1B.2)         |
+| Absorption of arrivals beyond each team's orbit-band quota                                                       | Egg arrival (demo only)  | `arrival.orbitBands`, `bandSpacing`, `slotSpacing` (1B.4)                                   | Implemented (1B.4)         |
+| Orbiting units are kinematic: no separation or collision among them; swimmers ignore them for separation         | Egg arrival (demo only)  | `arrival.*` (1B.4)                                                                          | Implemented (1B.4)         |
+| Skipped orbiters still occupy grid cells and the candidate budget, so they can change which swimmers are sampled | Separation (demo only)   | `separationCandidateCap` (1B.4)                                                             | Accepted (documented 1C.1) |
+| Direct-movement orders (no path planning); stuck detection by best distance per window                           | Move orders (match)      | `orders.stuckWindowTicks`, `stuckMinProgress`, `stuckWindows`, `orderTimeoutSeconds` (1C.1) | Implemented (1C.1 A)       |
+| Recovery from tissue creases via static rim / crease-mouth points (single hop)                                   | Resume autonomy (match)  | `orders.creaseStep`, `creaseReach`, `resumeSightMargin` (1C.1)                              | Implemented (1C.1 A)       |
 
 Mirror fairness is exact at spawn but not bit-exact over time: positions are stored as Float32 and `x` and `W − x` round independently, and crowd contact amplifies the difference. Measured drift before the armies meet is about 0.04 world units (tested below 0.1, 2% of a body radius); mean arrival times per army agree within 0.1% over 5 seeds (tested within 5%).
 
