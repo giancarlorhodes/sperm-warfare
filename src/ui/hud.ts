@@ -1,4 +1,5 @@
 import './hud.css';
+import { formatDistance } from '../app/distance-format';
 import { PLAYBACK_SPEEDS, type PlaybackSpeed } from '../config/demo';
 import { PRESETS, type PresetName } from '../config/presets';
 import type { RenderQualityName } from '../config/render';
@@ -43,13 +44,15 @@ export interface MatchView {
   ordered: number;
   /** Commands waiting for the match to resume. */
   queued: number;
+  /**
+   * Per team: straight-line distance (wu) from its nearest swimmer to touching
+   * the membrane (-1: none swimming), or null when the indicator is off.
+   */
+  nearest: [number, number] | null;
 }
 
-export interface ResultView {
-  readonly outcome: 'victory' | 'defeat' | 'draw';
-  readonly title: string;
-  readonly lines: readonly string[];
-}
+export type { ResultView } from '../app/result-summary';
+import type { ResultView } from '../app/result-summary';
 
 export interface HudModel {
   teams: [TeamView, TeamView];
@@ -101,13 +104,17 @@ export interface Hud {
   openSettings(current: DemoSettings): void;
   closeSettings(): void;
   readonly settingsOpen: boolean;
-  setHelpVisible(visible: boolean): void;
+  /**
+   * Guide panel (help): docked at the left edge, non-modal. `focus` moves
+   * keyboard focus into it (opened by ? or the Help button); automatic
+   * opening (match briefing) leaves focus where it is.
+   */
+  setHelpVisible(visible: boolean, focus?: boolean): void;
   readonly helpVisible: boolean;
+  /** Right edge (CSS px) of the open guide panel, or 0 when it is closed. */
+  guideRight(): number;
   /** Switches labels, help and controls between simulation and player match. */
   setMode(mode: 'simulation' | 'match'): void;
-  /** Compact controls card (player match). */
-  setControlsVisible(visible: boolean): void;
-  readonly controlsVisible: boolean;
   /** Match result banner, or null to hide it. */
   showResult(result: ResultView | null): void;
   readonly resultVisible: boolean;
@@ -120,6 +127,7 @@ export interface Hud {
 
 const TEAM_NAMES = ['Cyan', 'Amber'] as const;
 const PRESET_LABELS: Record<PresetName, [string, string]> = {
+  tactical: ['100', 'Tactical'],
   small: ['1,000', 'Default'],
   medium: ['5,000', 'Experimental'],
   large: ['10,000', 'Experimental'],
@@ -193,7 +201,14 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     const s3 = el('span', 'stat sel-stat', '', { title: 'Your selected swimmers' });
     s3.append(el('span', 'label', 'Selected '), sel);
     s3.hidden = true;
-    stats.append(s1, s2, s3);
+    const near = el('span', 'num');
+    const s4 = el('span', 'stat near-stat', '', {
+      title:
+        "Straight-line distance from this army's swimmer nearest to the egg to the membrane. Tissue can make the swim longer: nearest is not winning.",
+    });
+    s4.append(el('span', 'label', 'Nearest to egg '), near);
+    s4.hidden = true;
+    stats.append(s1, s2, s3, s4);
     const bar = el('div', 'team-bar', '', { 'aria-hidden': 'true' });
     const fill = el('div', 'team-bar-fill');
     bar.append(fill);
@@ -201,7 +216,7 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     const you = el('span', 'you-badge', 'You', { title: 'You command this army' });
     you.hidden = true;
     head.insertBefore(you, pop);
-    return { panel, pop, swim, arr, fill, lastFill: -1, s2, s3, sel, you };
+    return { panel, pop, swim, arr, fill, lastFill: -1, s2, s3, sel, you, s4, near };
   });
   const center = el('div', 'hud-center');
   const title = el('h1', 'title', 'Sperm Warfare');
@@ -358,10 +373,22 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     return { box, body };
   };
 
-  // Help
-  const help = makeDialog('help', 'How it works');
-  help.body.innerHTML = HELP_HTML;
-  help.box.querySelector('.close')!.addEventListener('click', () => setHelp(false));
+  // Guide (help): docked, non-modal panel at the left edge. It replaces the
+  // former modal help dialog and the match controls card, so the battlefield
+  // stays visible and playable while it is open.
+  const guide = el('aside', 'guide', '', { 'aria-labelledby': 'guide-title' });
+  guide.hidden = true;
+  const guideHead = el('div', 'guide-head');
+  const guideTitle = el('h2', '', 'Guide', { id: 'guide-title' });
+  const guideClose = el('button', 'close', '×', { type: 'button', 'aria-label': 'Close guide' });
+  guideHead.append(guideTitle, guideClose);
+  const guideBody = el('div', 'guide-body');
+  guide.append(guideHead, guideBody);
+  guideClose.addEventListener('click', () => setHelp(false));
+  // Clicks and drags inside the guide never reach the battlefield canvas.
+  for (const type of ['pointerdown', 'pointerup', 'contextmenu'] as const) {
+    guide.addEventListener(type, (e) => e.stopPropagation());
+  }
 
   // Settings
   const settings = makeDialog('settings', 'Settings');
@@ -447,12 +474,16 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     el('p', 'fine', 'The same seed and settings always replay the same simulation.'),
   );
 
+  const nearestCheck = checkbox('showNearest', 'Show swimmers nearest to the egg', 'match');
+  nearestCheck.title =
+    'Straight-line distance to the membrane. Tissue can make the actual swim longer: nearest is not winning.';
   const optFs = el('fieldset');
   optFs.append(
     el('legend', '', 'Options'),
     checkbox('autoRestart', 'Automatic demonstration restart', 'next seed'),
     checkbox('showLanes', 'Show navigation guides'),
     checkbox('showStats', 'Show developer statistics'),
+    nearestCheck,
   );
 
   const actions = el('div', 'dialog-actions');
@@ -474,6 +505,7 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     (field('autoRestart') as HTMLInputElement).checked = s.autoRestart;
     (field('showLanes') as HTMLInputElement).checked = s.showLanes;
     (field('showStats') as HTMLInputElement).checked = s.showStats;
+    (field('showNearest') as HTMLInputElement).checked = s.showNearest;
     refreshForm();
   };
   /** Reads the draft; null if the seed is invalid. */
@@ -489,6 +521,7 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
       seed,
       showLanes: (field('showLanes') as HTMLInputElement).checked,
       showStats: (field('showStats') as HTMLInputElement).checked,
+      showNearest: (field('showNearest') as HTMLInputElement).checked,
     };
   };
   const refreshForm = (): void => {
@@ -520,18 +553,6 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     cb.onApplySettings(draft);
   });
 
-  // -------------------------------------------------- controls card (match)
-  const card = el('aside', 'controls-card', '', { 'aria-label': 'Match controls' });
-  card.hidden = true;
-  const cardHead = el('div', 'card-head');
-  cardHead.append(el('div', 'panel-title', 'Your mission'));
-  const cardClose = el('button', 'close', '×', { type: 'button', 'aria-label': 'Hide controls' });
-  cardHead.append(cardClose);
-  const cardBody = el('div', 'card-body');
-  cardBody.innerHTML = CONTROLS_HTML;
-  card.append(cardHead, cardBody);
-  cardClose.addEventListener('click', () => setControls(false));
-
   // ---------------------------------------------------- result banner (match)
   const result = el('div', 'result', '', {
     role: 'dialog',
@@ -551,14 +572,10 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
   const errorBox = el('div', 'fatal', '', { role: 'alert' });
   errorBox.hidden = true;
 
-  root.append(top, bottom, debug, card, result, help.box, settings.box, errorBox);
+  root.append(top, bottom, debug, guide, result, settings.box, errorBox);
 
   // ------------------------------------------------------------ behaviour
   let opener: HTMLElement | null = null;
-  let modeValue: 'simulation' | 'match' = 'simulation';
-  function setControls(visible: boolean): void {
-    card.hidden = !visible;
-  }
   let settingsOpen = false;
   let helpOpen = false;
   const remember = (): void => {
@@ -569,16 +586,26 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     opener = null;
   };
 
-  function setHelp(visible: boolean): void {
+  let guideOpener: HTMLElement | null = null;
+  // Non-modal: opening never traps focus, and it never touches the pause state.
+  function setHelp(visible: boolean, focus = false): void {
     if (visible === helpOpen) return;
     if (visible && settingsOpen) closeSettings();
     helpOpen = visible;
-    help.box.hidden = !visible;
+    guide.hidden = !visible;
     helpBtn.setAttribute('aria-pressed', String(visible));
     if (visible) {
-      remember();
-      (help.box.querySelector('.close') as HTMLElement).focus();
-    } else restoreFocus();
+      if (focus) {
+        guideOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        guideClose.focus();
+      }
+    } else {
+      // Return focus only if it was inside the panel (otherwise leave it alone).
+      const inside = guide.contains(document.activeElement);
+      if (inside && guideOpener && document.contains(guideOpener)) guideOpener.focus();
+      else if (inside) (document.activeElement as HTMLElement).blur();
+      guideOpener = null;
+    }
   }
 
   function openSettings(current: DemoSettings): void {
@@ -613,7 +640,15 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
         setText(e.pop, fmtInt(v.population));
         setText(e.swim, fmtInt(v.swimming));
         setText(e.arr, fmtInt(v.arrived));
-        if (m.match && t === 0) setText(e.sel, fmtInt(m.match.selected));
+        if (m.match && t === 0) {
+          setText(e.sel, fmtInt(m.match.selected));
+          const on = m.match.selected > 0;
+          if (e.s3.classList.contains('chip-on') !== on) e.s3.classList.toggle('chip-on', on);
+        }
+        const nd = m.match?.nearest ? m.match.nearest[t] : -1;
+        const showNear = nd >= 0;
+        if (e.s4.hidden === showNear) e.s4.hidden = !showNear;
+        if (showNear) setText(e.near, formatDistance(nd));
         const f = v.population > 0 ? Math.round((v.arrived / v.population) * 1000) / 10 : 0;
         if (f !== e.lastFill) {
           e.lastFill = f;
@@ -633,6 +668,9 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
         else if (m.status === 'complete') s = 'Match over';
         else
           s = m.match.ordered > 0 ? `Running · ${fmtInt(m.match.ordered)} under orders` : 'Running';
+        if (m.match.selected > 0 && m.status !== 'complete') {
+          s += ` · ${fmtInt(m.match.selected)} selected`;
+        }
       }
       if (m.status === 'observing' && m.countdown !== null) {
         s = `Restarting in ${Math.ceil(m.countdown)} s`;
@@ -702,8 +740,10 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     get helpVisible() {
       return helpOpen;
     },
+    guideRight() {
+      return helpOpen ? guide.getBoundingClientRect().right : 0;
+    },
     setMode(next) {
-      modeValue = next;
       const match = next === 'match';
       setText(mode, match ? 'Player match' : 'Simulation');
       mode.title = match ? 'You command Cyan; Amber is autonomous' : 'Autonomous simulation mode';
@@ -711,18 +751,13 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
       teamEls[0].you.hidden = !match;
       for (const e of teamEls) e.s2.hidden = match;
       teamEls[0].s3.hidden = !match;
-      help.body.innerHTML = match ? MATCH_HELP_HTML : HELP_HTML;
+      setText(guideTitle, match ? 'Guide · Player match' : 'Guide · Simulation');
+      nearestCheck.hidden = !match;
+      guideBody.innerHTML = match ? MATCH_GUIDE_HTML : HELP_HTML;
       bottom.setAttribute('aria-label', match ? 'Match controls' : 'Simulation controls');
       root.classList.toggle('mode-match', match);
-      if (!match) {
-        setControls(false);
-        result.hidden = true;
-      }
+      if (!match) result.hidden = true;
       lastPaused = null;
-    },
-    setControlsVisible: setControls,
-    get controlsVisible() {
-      return !card.hidden;
     },
     showResult(r) {
       if (!r) {
@@ -747,14 +782,17 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
         setHelp(false);
         return true;
       }
-      if (modeValue === 'match' && !card.hidden) {
-        setControls(false);
-        return true;
-      }
       return false;
     },
     insets() {
-      return { top: top.getBoundingClientRect().bottom, bottom: bottom.offsetHeight + 16 };
+      const t = top.getBoundingClientRect().bottom;
+      const b = bottom.offsetHeight + 16;
+      // The guide sits between the bars (it never covers them).
+      guide.style.top = `${Math.round(t + 8)}px`;
+      guide.style.maxHeight = `${Math.max(120, Math.round(window.innerHeight - t - b - 16))}px`;
+      // The result banner sits just above the bottom bar.
+      result.style.bottom = `${Math.round(b + 4)}px`;
+      return { top: t, bottom: b };
     },
     showError(message) {
       errorBox.textContent = message;
@@ -807,13 +845,19 @@ The first army to <strong>touch the egg membrane</strong> wins.</p>
   <tr><td><kbd>Esc</kbd></td><td>Clear the selection</td></tr>
   <tr><td><kbd>R</kbd></td><td>Restart the match</td></tr>
 </table>
-<p class="fine">After a Move order, swimmers continue to the egg on their own. Press <kbd>?</kbd> for help.</p>
+<p class="fine">After a Move order, swimmers continue to the egg on their own. <kbd>?</kbd> or <kbd>Esc</kbd> hides this guide; the battlefield stays playable while it is open.</p>
 `;
 
-const MATCH_HELP_HTML = `
-<p class="lead"><strong>Sperm Warfare</strong> · Current mode: <strong>Player match</strong></p>
-<p>You command the <span class="sw sw-0"></span><strong>Cyan</strong> swarm. <span class="sw sw-1"></span><strong>Amber</strong> is autonomous and uses exactly the same movement rules.
-The first army whose swimmer <strong>touches the egg membrane</strong> wins. If both touch it on the same simulation tick, the match is a draw.</p>
+const MATCH_GUIDE_HTML = `
+${CONTROLS_HTML}
+<details class="more">
+<summary>More about the match</summary>
+<p><span class="sw sw-1"></span><strong>Amber</strong> is autonomous and uses exactly the same movement rules. If both armies touch the membrane on the same simulation tick, the match is a draw.</p>
+<h3>Reading the battlefield</h3>
+<ul>
+  <li><strong>White rings</strong>: your selection. <strong>Faint cyan dots</strong>: swimmers following one of your Move orders, with a dashed line to their destination.</li>
+  <li><strong>Chevrons</strong> mark each army's swimmer <strong>nearest to the egg</strong> in a straight line. Nearest is not the same as winning: tissue can make the swim longer.</li>
+</ul>
 <h3>How a match works</h3>
 <ul>
   <li>The match starts <strong>paused</strong> at 0.5× speed. Look around, select swimmers and give orders, then press <kbd>Space</kbd>.</li>
@@ -821,8 +865,7 @@ The first army whose swimmer <strong>touches the egg membrane</strong> wins. If 
   <li>A Move order sends the selected swimmers to the destination in a loose formation. When they get there, they continue to the egg on their own, from where they are.</li>
   <li>Left alone, half of each army takes the short central channel and half takes its long outer flank.</li>
 </ul>
-<h3>Controls</h3>
-${CONTROLS_HTML.replace(/<p[\s\S]*?<\/p>/, '')}
 <h3>Not yet available</h3>
 <p class="fine">Camera zoom and pan, path planning around the tissue (orders currently move in a straight line and slide around obstacles), a main menu and Hold (<kbd>H</kbd>) come in later checkpoints.</p>
+</details>
 `;

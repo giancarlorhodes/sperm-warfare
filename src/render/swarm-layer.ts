@@ -47,7 +47,8 @@ export interface SwarmLayer {
   destroy(): void;
 }
 
-export function createSwarmLayer(world: World, atlas: SwimmerAtlas): SwarmLayer {
+/** `displayScale`: extra sprite scale (rendering only; e.g. RENDER.presetDisplayScale). */
+export function createSwarmLayer(world: World, atlas: SwimmerAtlas, displayScale = 1): SwarmLayer {
   const { layout, geometry, frames } = atlas;
   const cfg = RENDER.swim;
   const straight = (layout.curls - 1) / 2;
@@ -55,7 +56,8 @@ export function createSwarmLayer(world: World, atlas: SwimmerAtlas): SwarmLayer 
   const fadeTicks = RENDER.absorb.fadeSeconds * world.config.sim.tickRate;
   const pull = RENDER.absorb.pull;
 
-  const scale = (world.config.racer.length * RENDER.swimmer.visualScale) / geometry.length;
+  const scale =
+    (world.config.racer.length * RENDER.swimmer.visualScale * displayScale) / geometry.length;
   const anchorX = geometry.headCx / layout.cellWidth;
   const anchorY = geometry.cy / layout.cellHeight;
 

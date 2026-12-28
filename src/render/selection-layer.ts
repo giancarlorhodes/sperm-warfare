@@ -2,37 +2,54 @@
  * Selection feedback (render only; reads the world and the selection).
  *
  * - Rings: one ParticleContainer with one baked ring texture (a single draw
- *   call). One particle per unit is created once; only selected units are
+ *   call). One particle per unit is created once; only marked units are
  *   positioned, the rest stay parked off-screen. Rings keep a constant screen
- *   size; large selections use smaller, fainter rings to limit clutter.
- * - Drag box: one Graphics in screen space, redrawn only when the box changes.
+ *   size. Selected swimmers get a white ring whose size and alpha depend on
+ *   the selection size (ringTier); unselected swimmers following a player
+ *   Move order get a small faint cyan pip (markerKind).
+ * - Drag box: one Graphics in screen space (2 px bright border, thin dark
+ *   outer edge, very light fill) plus one Text with the live count, both
+ *   redrawn only when the box or the count changes.
  */
-import { Container, Graphics, Particle, ParticleContainer, Texture } from 'pixi.js';
+import { Container, Graphics, Particle, ParticleContainer, Text, Texture } from 'pixi.js';
 import { MARKERS } from '../config/input';
 import type { World } from '../sim';
 import type { Selection } from '../input/selection';
 import type { Camera } from './camera';
+import { MARK_NONE, MARK_SELECTED, markerKind, ringTier } from './selection-style';
 
 const HIDDEN = -1e5;
 const TEX = 32;
+/** Ring radius inside the texture (px); the particle scale maps it to a screen radius. */
+const TEX_RING_R = TEX / 2 - 5;
 
 function ringTexture(): Texture {
   const c = document.createElement('canvas');
   c.width = c.height = TEX;
   const g = c.getContext('2d')!;
   const mid = TEX / 2;
-  // Soft cyan halo for contrast on dark water, then a crisp white ring on top.
-  g.strokeStyle = 'rgba(57, 230, 255, 0.55)';
-  g.lineWidth = 5;
+  // Thin cyan halo for contrast on dark water (thin so dense groups stay
+  // dotted rather than merging into a glow), then a crisp white ring on top.
+  g.strokeStyle = 'rgba(57, 230, 255, 0.35)';
+  g.lineWidth = 3;
   g.beginPath();
-  g.arc(mid, mid, mid - 5, 0, Math.PI * 2);
+  g.arc(mid, mid, TEX_RING_R, 0, Math.PI * 2);
   g.stroke();
   g.strokeStyle = 'rgba(255, 255, 255, 1)';
   g.lineWidth = 2;
   g.beginPath();
-  g.arc(mid, mid, mid - 5, 0, Math.PI * 2);
+  g.arc(mid, mid, TEX_RING_R, 0, Math.PI * 2);
   g.stroke();
   return Texture.from(c);
+}
+
+export interface DragBox {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** Swimmers a release would select now. */
+  count: number;
 }
 
 export interface SelectionLayer {
@@ -40,9 +57,10 @@ export interface SelectionLayer {
   readonly rings: ParticleContainer;
   /** Screen-space overlay (drag box); add to the stage, not the world. */
   readonly screen: Container;
-  sync(world: World, selection: Selection, alpha: number, camera: Camera): void;
-  /** Shows the drag box (screen px) or hides it (null). */
-  setBox(box: { x0: number; y0: number; x1: number; y1: number } | null): void;
+  /** `team`: the player's team (pips mark its swimmers under a Move order). */
+  sync(world: World, selection: Selection, alpha: number, camera: Camera, team: number): void;
+  /** Shows the drag box (screen px) with its live count, or hides it (null). */
+  setBox(box: DragBox | null): void;
   destroy(): void;
 }
 
@@ -58,53 +76,93 @@ export function createSelectionLayer(capacity: number): SelectionLayer {
     particles.push(p);
     rings.addParticle(p);
   }
+  /** Marker currently shown per unit (MARK_*), so unchanged particles are not rewritten. */
   const shown = new Uint8Array(capacity);
   const screen = new Container();
   const boxG = new Graphics();
-  screen.addChild(boxG);
+  const label = new Text({
+    text: '',
+    style: {
+      fontFamily: 'system-ui, sans-serif',
+      fontSize: MARKERS.box.labelSizePx,
+      fontWeight: '600',
+      fill: MARKERS.box.labelColor,
+      stroke: { color: MARKERS.box.edge, width: 3 },
+    },
+  });
+  label.visible = false;
+  screen.addChild(boxG, label);
   let lastBox = '';
+  let lastCount = -1;
 
   return {
     rings,
     screen,
-    sync(world, selection, alpha, camera) {
-      const large = selection.count > MARKERS.largeSelection;
-      const px = MARKERS.ringRadiusPx * 2 * (large ? MARKERS.ringScaleLarge : 1);
-      const s = px / (TEX - 10) / camera.scale;
-      const a = large ? MARKERS.ringAlphaLarge : MARKERS.ringAlpha;
+    sync(world, selection, alpha, camera, team) {
+      const tier = ringTier(selection.count);
+      const selScale = tier.radiusPx / TEX_RING_R / camera.scale;
+      const pipScale = MARKERS.orderPip.radiusPx / TEX_RING_R / camera.scale;
+      const order = world.orders.order;
+      const anyOrders = world.orders.activeMoves[team] > 0;
       const n = Math.min(capacity, world.capacity);
       for (let i = 0; i < n; i++) {
         const p = particles[i];
-        if (selection.mask[i] === 1) {
-          p.x = world.prevX[i] + (world.posX[i] - world.prevX[i]) * alpha;
-          p.y = world.prevY[i] + (world.posY[i] - world.prevY[i]) * alpha;
-          if (p.scaleX !== s) {
-            p.scaleX = s;
-            p.scaleY = s;
+        const selected = selection.mask[i] === 1;
+        const kind =
+          selected || (anyOrders && world.team[i] === team && world.alive[i] === 1)
+            ? markerKind(selected, order[i])
+            : MARK_NONE;
+        if (kind === MARK_NONE) {
+          if (shown[i] !== MARK_NONE) {
+            p.x = HIDDEN;
+            p.y = HIDDEN;
+            shown[i] = MARK_NONE;
           }
-          if (p.alpha !== a) p.alpha = a;
-          shown[i] = 1;
-        } else if (shown[i] === 1) {
-          p.x = HIDDEN;
-          p.y = HIDDEN;
-          shown[i] = 0;
+          continue;
         }
+        p.x = world.prevX[i] + (world.posX[i] - world.prevX[i]) * alpha;
+        p.y = world.prevY[i] + (world.posY[i] - world.prevY[i]) * alpha;
+        const s = kind === MARK_SELECTED ? selScale : pipScale;
+        if (p.scaleX !== s) {
+          p.scaleX = s;
+          p.scaleY = s;
+        }
+        const a = kind === MARK_SELECTED ? tier.alpha : MARKERS.orderPip.alpha;
+        const tint = kind === MARK_SELECTED ? tier.tint : MARKERS.orderPip.tint;
+        if (p.alpha !== a) p.alpha = a;
+        if (p.tint !== tint) p.tint = tint;
+        shown[i] = kind;
       }
     },
     setBox(box) {
       const key = box ? `${box.x0},${box.y0},${box.x1},${box.y1}` : '';
-      if (key === lastBox) return;
-      lastBox = key;
-      boxG.clear();
-      if (!box) return;
-      const x = Math.min(box.x0, box.x1);
-      const y = Math.min(box.y0, box.y1);
-      const w = Math.abs(box.x1 - box.x0);
-      const h = Math.abs(box.y1 - box.y0);
-      boxG
-        .rect(x, y, w, h)
-        .fill({ color: MARKERS.boxFill, alpha: MARKERS.boxFillAlpha })
-        .stroke({ color: MARKERS.boxLine, alpha: MARKERS.boxLineAlpha, width: 1 });
+      if (key !== lastBox) {
+        lastBox = key;
+        boxG.clear();
+        if (box) {
+          const b = MARKERS.box;
+          const x = Math.min(box.x0, box.x1);
+          const y = Math.min(box.y0, box.y1);
+          const w = Math.abs(box.x1 - box.x0);
+          const h = Math.abs(box.y1 - box.y0);
+          const o = b.lineWidthPx / 2 + b.edgeWidthPx / 2;
+          boxG
+            .rect(x, y, w, h)
+            .fill({ color: b.fill, alpha: b.fillAlpha })
+            .rect(x - o, y - o, w + 2 * o, h + 2 * o)
+            .stroke({ color: b.edge, alpha: b.edgeAlpha, width: b.edgeWidthPx })
+            .rect(x, y, w, h)
+            .stroke({ color: b.line, alpha: b.lineAlpha, width: b.lineWidthPx });
+          label.x = Math.max(box.x0, box.x1) + 6;
+          label.y = Math.max(box.y0, box.y1) + 2;
+        }
+      }
+      label.visible = box !== null;
+      const count = box ? box.count : -1;
+      if (count !== lastCount) {
+        lastCount = count;
+        if (box) label.text = String(count);
+      }
     },
     destroy() {
       rings.destroy({ children: true });

@@ -52,6 +52,25 @@ export function pickUnit(
   return best;
 }
 
+/** Box-selection predicate: selectable, displayed head inside the world AABB (any corner order). */
+export function inBox(
+  world: World,
+  i: number,
+  team: number,
+  alpha: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): boolean {
+  if (!isSelectable(world, i, team)) return false;
+  const x = displayedX(world, i, alpha);
+  const y = displayedY(world, i, alpha);
+  return (
+    x >= Math.min(x0, x1) && x <= Math.max(x0, x1) && y >= Math.min(y0, y1) && y <= Math.max(y0, y1)
+  );
+}
+
 export class Selection {
   readonly mask: Uint8Array;
   count = 0;
@@ -102,16 +121,33 @@ export class Selection {
     x1: number,
     y1: number,
   ): void {
-    const minX = Math.min(x0, x1);
-    const maxX = Math.max(x0, x1);
-    const minY = Math.min(y0, y1);
-    const maxY = Math.max(y0, y1);
     for (let i = 0; i < world.capacity; i++) {
-      if (!isSelectable(world, i, team)) continue;
-      const x = displayedX(world, i, alpha);
-      const y = displayedY(world, i, alpha);
-      if (x >= minX && x <= maxX && y >= minY && y <= maxY) this.add(i);
+      if (inBox(world, i, team, alpha, x0, y0, x1, y1)) this.add(i);
     }
+  }
+
+  /**
+   * How many units would be selected if this box were released now (read-only
+   * preview for the live drag-box label): the box alone, or the current
+   * selection plus the box when `additive` (Shift). Uses the same predicate
+   * as addBox, so the preview always matches the result.
+   */
+  countAfterBox(
+    world: World,
+    team: number,
+    alpha: number,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    additive: boolean,
+  ): number {
+    let n = additive ? this.count : 0;
+    for (let i = 0; i < world.capacity; i++) {
+      if (additive && this.mask[i] === 1) continue;
+      if (inBox(world, i, team, alpha, x0, y0, x1, y1)) n++;
+    }
+    return n;
   }
 
   /** Selects all selectable units of the team (never truncated). */

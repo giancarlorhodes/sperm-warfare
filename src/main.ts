@@ -1,6 +1,5 @@
 import { buildMatchConfig, LOOP, MATCH_RULES, SIM_RULES } from './config';
-import { LANE_FLANK } from './config/arena';
-import { INPUT } from './config/input';
+import { GUIDE, INPUT } from './config/input';
 import { DEMO, nextSeed, MAX_SEED, type PlaybackSpeed } from './config/demo';
 import { RENDER, RENDER_QUALITY, type RenderQualityName } from './config/render';
 import { parseUrlOptions } from './config/url';
@@ -10,6 +9,9 @@ import { MatchController } from './app/match-controller';
 import { MatchLifecycle } from './app/match-lifecycle';
 import { BattlefieldInput } from './input/battlefield-input';
 import { createOrderLayer, queuedMoves } from './render/order-layer';
+import { createRaceLayer } from './render/race-layer';
+import { RaceFeedback } from './app/race-feedback';
+import { summarizeResult } from './app/result-summary';
 import { createSelectionLayer, type SelectionLayer } from './render/selection-layer';
 import { PauseState } from './app/pause';
 import { diffSettings, settingsFromUrl, settingsToSearch, type DemoSettings } from './app/settings';
@@ -18,6 +20,7 @@ import { RollingStats } from './loop/stats';
 import { createAmbientLayer, type AmbientLayer } from './render/ambient-layer';
 import { createArenaLayer, type ArenaLayer } from './render/arena-layer';
 import { createEggLayer, type EggLayer } from './render/egg-layer';
+import { leftInsetFor } from './render/camera';
 import { createRenderer, type GameRenderer } from './render/renderer';
 import { createSwarmLayer, type SwarmLayer } from './render/swarm-layer';
 import { capMipLevels, createSwimmerAtlas, type SwimmerAtlas } from './render/swimmer-atlas';
@@ -25,17 +28,12 @@ import { Container } from 'pixi.js';
 import {
   arrivedCount,
   createMatch,
-  ORDER_MOVE,
   OUTCOME_CANCELLED,
   OUTCOME_COMPLETED,
   OUTCOME_INVALID,
   OUTCOME_STUCK,
   OUTCOME_SUPERSEDED,
   OUTCOME_TIMEOUT,
-  REASON_NO_RACERS,
-  REASON_TIME_LIMIT,
-  RESULT_BLUE,
-  RESULT_DRAW,
   RESULT_NONE,
   resetMatch,
   step,
@@ -44,13 +42,7 @@ import {
   TEAM_RED,
   type World,
 } from './sim';
-import {
-  createHud,
-  type DebugModel,
-  type HudModel,
-  type ResultView,
-  type UiAction,
-} from './ui/hud';
+import { createHud, type DebugModel, type HudModel, type UiAction } from './ui/hud';
 
 /**
  * Entry point and demonstration controller (app layer).
@@ -178,7 +170,11 @@ async function main(): Promise<void> {
   // ------------------------------------------------------------ scene
   let world = createMatch(matchConfig(), settings.seed);
   let visuals = buildVisuals(world, settings.quality, renderer, settings.showLanes);
-  let swarm: SwarmLayer = createSwarmLayer(world, visuals.atlas);
+  let swarm: SwarmLayer = createSwarmLayer(
+    world,
+    visuals.atlas,
+    RENDER.presetDisplayScale[settings.preset],
+  );
   const slots = {
     arena: new Container(),
     far: new Container(),
@@ -194,6 +190,9 @@ async function main(): Promise<void> {
   const matchLife = new MatchLifecycle();
   let selectionLayer: SelectionLayer = createSelectionLayer(world.capacity);
   const orderLayer = createOrderLayer();
+  // Read-only race feedback (nearest to egg, order lines, result highlight).
+  const raceFeedback = new RaceFeedback(world.config.orders.maxGroups);
+  const raceLayer = createRaceLayer();
   // Battlefield pointer input. The visuals are looked up at call time because
   // a population change replaces the selection layer.
   const input = new BattlefieldInput(
@@ -205,7 +204,7 @@ async function main(): Promise<void> {
     },
     INPUT.dragThresholdPx,
   );
-  overlay.addChild(selectionLayer.rings, orderLayer.container);
+  overlay.addChild(selectionLayer.rings, raceLayer.container, orderLayer.container);
   renderer.app.stage.addChild(selectionLayer.screen);
   let queuedCache: { x: number; y: number }[] = [];
   let queuedCount = -1;
@@ -249,12 +248,14 @@ async function main(): Promise<void> {
     resetMatch(world, settings.seed);
     controller.reset();
     input.reset();
+    raceFeedback.reset();
     queuedCount = -1;
     if (isMatch) {
       // Back to the paused briefing at tick 0.
       matchLife.reset();
       hud.showResult(null);
-      hud.setControlsVisible(true);
+      hud.setHelpVisible(true);
+      updateInsets();
       pause.set('manual', true);
       clock.pause();
     }
@@ -271,9 +272,10 @@ async function main(): Promise<void> {
   const rebuildPopulation = (): void => {
     swarm.destroy();
     world = createMatch(matchConfig(), settings.seed);
-    swarm = createSwarmLayer(world, visuals.atlas);
+    swarm = createSwarmLayer(world, visuals.atlas, RENDER.presetDisplayScale[settings.preset]);
     slots.swarm.addChild(swarm.container);
     controller.setWorld(world);
+    raceFeedback.reset();
     input.reset();
     selectionLayer.destroy();
     selectionLayer = createSelectionLayer(world.capacity);
@@ -287,7 +289,7 @@ async function main(): Promise<void> {
     for (const slot of Object.values(slots)) slot.removeChildren();
     visuals = buildVisuals(world, settings.quality, renderer, settings.showLanes);
     attachVisuals();
-    swarm = createSwarmLayer(world, visuals.atlas);
+    swarm = createSwarmLayer(world, visuals.atlas, RENDER.presetDisplayScale[settings.preset]);
     slots.swarm.addChild(swarm.container);
     // Render once with the new layers so no GPU bind group still references
     // the old textures, then free them.
@@ -325,10 +327,8 @@ async function main(): Promise<void> {
       case 'togglePause':
         if (isMatch) {
           if (matchLife.phase === 'ended') break;
-          if (matchLife.phase === 'briefing') {
-            matchLife.start();
-            hud.setControlsVisible(false);
-          }
+          // The guide stays open: it is docked beside the arena, not over it.
+          if (matchLife.phase === 'briefing') matchLife.start();
         }
         setPauseReason('manual', !pause.manual);
         break;
@@ -351,7 +351,9 @@ async function main(): Promise<void> {
         applySettings({ ...settings, showStats: !settings.showStats });
         break;
       case 'toggleHelp':
-        hud.setHelpVisible(!hud.helpVisible);
+        // Never touches the pause state (a manual pause survives the guide).
+        hud.setHelpVisible(!hud.helpVisible, true);
+        updateInsets();
         break;
       case 'toggleSettings':
         if (hud.settingsOpen) hud.closeSettings();
@@ -363,6 +365,7 @@ async function main(): Promise<void> {
         break;
       case 'close':
         if (!hud.closeTop() && isMatch) controller.clearSelection();
+        updateInsets();
         refreshHud();
         break;
     }
@@ -379,7 +382,9 @@ async function main(): Promise<void> {
     status: 'running',
     countdown: null,
     seed: settings.seed,
-    match: isMatch ? { briefing: true, selected: 0, ordered: 0, queued: 0 } : null,
+    match: isMatch
+      ? { briefing: true, selected: 0, ordered: 0, queued: 0, nearest: [-1, -1] }
+      : null,
   };
   const debugModel: DebugModel = {
     buildId: __BUILD_ID__,
@@ -418,6 +423,14 @@ async function main(): Promise<void> {
       hudModel.match.selected = controller.selection.count;
       hudModel.match.ordered = world.orders.activeMoves[controller.team];
       hudModel.match.queued = controller.queue.pending.length;
+      if (settings.showNearest && world.match.result === RESULT_NONE) {
+        raceFeedback.update(world, controller.team);
+        const near = hudModel.match.nearest ?? [-1, -1];
+        for (let t = 0; t < 2; t++) {
+          near[t] = raceFeedback.nearest[t] >= 0 ? raceFeedback.distance[t] : -1;
+        }
+        hudModel.match.nearest = near;
+      } else hudModel.match.nearest = null;
       hudModel.status =
         matchLife.phase === 'ended' ? 'complete' : pause.paused ? 'paused' : 'running';
       hudModel.countdown = null;
@@ -475,7 +488,9 @@ async function main(): Promise<void> {
         queuedCount = -1;
         if (world.match.result !== RESULT_NONE) {
           matchLife.end();
-          hud.showResult(resultView());
+          hud.showResult(
+            summarizeResult(world, controller.team, controller.log.length, controller.log.complete),
+          );
           refreshHud();
           break;
         }
@@ -508,13 +523,19 @@ async function main(): Promise<void> {
     visuals.far.update(renderTime);
     visuals.near.update(renderTime);
     if (isMatch) {
-      selectionLayer.sync(world, controller.selection, alpha, renderer.camera);
+      // The drag-box count follows the swimmers even while the pointer is still.
+      input.refresh(world.tick, alpha);
+      selectionLayer.sync(world, controller.selection, alpha, renderer.camera, controller.team);
       const pending = controller.queue.pending;
       if (pending.length !== queuedCount) {
         queuedCount = pending.length;
         queuedCache = queuedMoves(world, pending);
       }
       orderLayer.sync(world, TEAM_BLUE, queuedCache, renderer.camera, now / 1000);
+      // Once per simulation tick (skipped when unchanged): one O(capacity) scan per
+      // team, plus a centroid scan while Move orders are active (at most 3).
+      raceFeedback.update(world, controller.team);
+      raceLayer.sync(world, raceFeedback, alpha, renderer.camera, settings.showNearest);
     }
     renderTimes.push(performance.now() - r0);
 
@@ -550,7 +571,7 @@ async function main(): Promise<void> {
       action === 'close' &&
       !hud.settingsOpen &&
       !hud.helpVisible &&
-      !(isMatch && (hud.controlsVisible || controller.selection.count > 0))
+      !(isMatch && controller.selection.count > 0)
     ) {
       return;
     }
@@ -565,7 +586,8 @@ async function main(): Promise<void> {
     const r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
-  const blocked = (): boolean => hud.settingsOpen || hud.helpVisible;
+  // The guide is non-modal: the battlefield stays playable while it is open.
+  const blocked = (): boolean => hud.settingsOpen;
   const onPointerDown = (e: PointerEvent): void => {
     if (!isMatch || blocked()) return;
     const p = local(e);
@@ -599,48 +621,6 @@ async function main(): Promise<void> {
   canvas.setAttribute('aria-label', isMatch ? 'Battlefield: player match' : 'Battlefield');
   if (isMatch) canvas.style.touchAction = 'none';
 
-  function resultView(): ResultView {
-    const m = world.match;
-    const rate = world.config.sim.tickRate;
-    const time = `Simulated time ${(m.resultTick / rate).toFixed(1)} s`;
-    const lines: string[] = [];
-    const describe = (team: number): string => {
-      const i = m.contactUnit[team];
-      if (i < 0) return '';
-      const lane = world.lane[i] === LANE_FLANK ? 'outer flank' : 'central channel';
-      const who = team === TEAM_BLUE ? 'Your racer' : 'Amber’s racer';
-      if (world.orders.order[i] === ORDER_MOVE)
-        return `${who} touched the egg under your Move order.`;
-      if (world.orders.orderedSince[i] >= 0) {
-        return `${who} touched the egg after your order, finishing via the ${lane}.`;
-      }
-      return `${who} touched the egg swimming on its own via the ${lane}.`;
-    };
-    let outcome: ResultView['outcome'] = 'draw';
-    let title = 'DRAW';
-    if (m.result === RESULT_BLUE) {
-      outcome = 'victory';
-      title = 'VICTORY';
-      lines.push(describe(TEAM_BLUE));
-    } else if (m.result === RESULT_DRAW) {
-      if (m.reason === REASON_NO_RACERS) lines.push('Neither army has racers left.');
-      else if (m.reason === REASON_TIME_LIMIT) lines.push('Time limit reached.');
-      else {
-        lines.push('Both armies touched the egg on the same simulation tick.');
-        lines.push(describe(TEAM_BLUE), describe(TEAM_RED));
-      }
-    } else {
-      outcome = 'defeat';
-      title = 'DEFEAT';
-      lines.push(describe(TEAM_RED));
-    }
-    lines.push(time);
-    lines.push(
-      `Swimmers: Cyan ${swimmingCount(world, TEAM_BLUE)} · Amber ${swimmingCount(world, TEAM_RED)} · Orders given ${controller.log.length}${controller.log.complete ? '' : '+'}`,
-    );
-    return { outcome, title, lines: lines.filter(Boolean) };
-  }
-
   const onVisibility = (): void => {
     lastFrame = null;
     setPauseReason('hidden', document.hidden);
@@ -649,17 +629,19 @@ async function main(): Promise<void> {
   if (document.hidden) onVisibility();
 
   // Fit the arena between the HUD bars (they change height on narrow screens).
-  const updateInsets = (): void => {
+  function updateInsets(): void {
     const { top, bottom } = hud.insets();
-    renderer.setInsets(top, bottom);
-  };
+    // Shift the arena right only if the open guide would otherwise cover it.
+    const left = leftInsetFor(renderer.camera, hud.guideRight(), GUIDE.gapPx, top, bottom);
+    renderer.setInsets(top, bottom, left);
+  }
   const resizeObserver = new ResizeObserver(updateInsets);
   resizeObserver.observe(hudEl);
   for (const child of Array.from(hudEl.children)) resizeObserver.observe(child);
   window.addEventListener('resize', updateInsets);
   hud.setMode(mode);
   if (isMatch) {
-    hud.setControlsVisible(true);
+    hud.setHelpVisible(true);
     setPauseReason('manual', true);
   }
   updateInsets();
@@ -725,6 +707,32 @@ async function main(): Promise<void> {
           outcomes: Array.from(world.orders.outcomes),
         };
       },
+      /** Unit state for automated playtests (read-only). */
+      unit: (i: number) => ({
+        x: world.posX[i],
+        y: world.posY[i],
+        team: world.team[i],
+        selected: controller.selection.mask[i] === 1,
+      }),
+      /** Pending (queued) Move targets in world units, as issued. */
+      get pending() {
+        return controller.queue.pending.map((c) => ({ x: c.x, y: c.y }));
+      },
+      get layout() {
+        return { insetLeft: renderer.camera.insetLeft, guideRight: hud.guideRight() };
+      },
+      get perf() {
+        return {
+          fps: renderer.app.ticker.FPS,
+          tickP50: tickTimes.percentile(50),
+          tickP95: tickTimes.percentile(95),
+          renderP50: renderTimes.percentile(50),
+          renderP95: renderTimes.percentile(95),
+        };
+      },
+      get nearest() {
+        return { ids: Array.from(raceFeedback.nearest), wu: Array.from(raceFeedback.distance) };
+      },
       /** World point -> canvas CSS px (for automated pointer playtests). */
       toScreen: (x: number, y: number) => ({
         x: renderer.camera.worldToScreenX(x),
@@ -746,6 +754,7 @@ async function main(): Promise<void> {
     canvas.removeEventListener('contextmenu', onContextMenu);
     selectionLayer.destroy();
     orderLayer.destroy();
+    raceLayer.destroy();
     window.removeEventListener('resize', updateInsets);
     resizeObserver.disconnect();
     renderer.app.ticker.remove(onFrame);

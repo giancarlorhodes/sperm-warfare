@@ -41,7 +41,9 @@ What happens during a run:
 
 ## 3. Playing a match
 
-Open http://localhost:5173/?mode=match. The match starts **paused** at 0.5× speed, with a **Your mission** card listing the controls. Close the card with **×** and reopen it with `?`.
+Open http://localhost:5173/?mode=match. The match starts **paused** at 0.5× speed, with the **Guide** docked on the left: your objective, the controls, and a **More about the match** section. The guide never pauses or blocks the game, and the arena moves right so the guide does not cover it. Hide it with **×**, `?` or `Esc`, and show it again with `?` or the **Help** button.
+
+For a race you can follow swimmer by swimmer, open http://localhost:5173/?mode=match&preset=tactical: **100 swimmers per army**, drawn 1.5× larger (only the picture is larger, not the swimmers' bodies).
 
 You command **Cyan**. **Amber** swims on its own, exactly as in the simulation. The first army whose swimmer **touches the egg membrane** wins. If both touch on the same simulation tick, the match is a **draw**. It is also a draw if no swimmers are left, or after 5 minutes of simulated time.
 
@@ -65,6 +67,27 @@ How orders work:
 - Orders given while paused are shown as pulsing markers and start when you press `Space`.
 - Swimmers move in a straight line towards their target and slide round tissue on the way. They do not plan routes yet. If a straight line runs into a fold between two lobes they stop making progress, give up the order and find their own way out.
 
+### Reading the battlefield
+
+- **Drag box:** a bright border with a dark edge. The number at its corner is how many of your swimmers the box will select when you let go.
+- **White rings** show your selection. They get smaller and fainter as the selection grows; with most of your army selected they become small cyan rings, so you can still see the swimmers.
+- **Faint cyan dots** mark your swimmers that are following a Move order but are not selected.
+- **Dashed line:** from the middle of each ordered group to its destination ring. Swimmers move in straight lines, so this is the path they are trying to take.
+- **Chevrons** (▼ in each army's colour) float above the swimmer of each army that is **nearest to the egg membrane in a straight line**. The team panels show the same distance as "Nearest to egg". Nearest is not the same as winning: a swimmer behind a lobe can be nearer in a straight line but farther to swim. Turn this off in Settings ("Show swimmers nearest to the egg").
+- The Cyan panel shows **Selected** as a highlighted chip, and the status line adds "· N selected".
+
+### After the race
+
+The result appears at the bottom of the screen, so the egg and the finish stay visible. The deciding swimmer gets a **gold ring**. The result tells you:
+
+- which army touched the egg membrane first (or why it was a draw);
+- the deciding swimmer's number and what it was doing: following your Move order, swimming on its own after your order (and through which lane), or swimming on its own with no order;
+- how far the nearest swimmer of the other army was from the membrane at that moment, in a straight line;
+- the finish time in simulated time, with the tick number;
+- how many swimmers each army had left, and how many orders you gave.
+
+It states what happened, not why. For example, it never says an order "won" the race.
+
 ### Try this first
 
 These three results are checked by automated tests and a browser playtest. They use the default seed, 20261221, in a 1600×900 window.
@@ -75,6 +98,8 @@ These three results are checked by automated tests and a browser playtest. They 
 
 Sending flank swimmers into the channel does **not** help: the fastest channel swimmers already lead the race.
 
+With `preset=tactical` (100 per army) the same three plays give the same results on 8 of 8 test seeds: no orders is a draw, a group cutting into the channel wins, and the whole army on the far flank loses. The finish ticks differ from the 1,000-swimmer race.
+
 ## 4. Controls
 
 | Key     | Mouse                        | Action                                                      |
@@ -84,10 +109,10 @@ Sending flank swimmers into the channel does **not** help: the fastest channel s
 | `N`     | **New seed** button          | Start a new simulation with a random seed (simulation only) |
 | —       | **0.25× 0.5× 1× 2×** buttons | Simulation speed                                            |
 | `S`     | **Settings** button          | Open settings                                               |
-| `?`     | **Help** button              | Show the in-game help                                       |
+| `?`     | **Help** button              | Show or hide the guide                                      |
 | `D`     | —                            | Show or hide the developer statistics                       |
 | `F`     | **Fullscreen** button        | Toggle fullscreen                                           |
-| `Esc`   | **×** on a panel             | Close the open panel                                        |
+| `Esc`   | **×** on a panel             | Close Settings, otherwise the guide                         |
 
 `H` does nothing yet: it is reserved for a future Hold order. The match controls are listed in [Playing a match](#3-playing-a-match).
 
@@ -97,7 +122,7 @@ Shortcuts are ignored while you are typing in a settings field, and holding a ke
 
 - `Tab` moves between the controls, and `Space` or `Enter` presses the focused button. While a button has focus, Space presses it instead of pausing.
 - In the speed buttons, the arrow keys change the speed.
-- While a panel is open, `Tab` stays inside it, and `Esc` closes it.
+- While Settings is open, `Tab` stays inside it, and `Esc` closes it. The guide does not trap focus: opening it with the keyboard moves focus to its **×** button, and closing it returns focus to where you were.
 
 While paused, everything freezes: swimmers, tail animation, the clock and the restart countdown. Help and settings still work. Switching to another browser tab also pauses the game, and it resumes when you come back unless you had paused it yourself.
 
@@ -107,7 +132,8 @@ While paused, everything freezes: swimmers, tail animation, the clock and the re
   - the army's size;
   - **Swimming**: still on the way;
   - **Arrived**: reached the egg, whether orbiting or absorbed;
-  - a thin bar filling as the army arrives.
+  - a thin bar filling as the army arrives;
+  - in a match: **Selected** (Cyan only) and **Nearest to egg**, the straight-line distance of the army's nearest swimmer to the egg membrane, in world units (wu).
 - **Top centre:**
   - the mode, **Simulation**;
   - the elapsed **simulated** time;
@@ -126,15 +152,16 @@ While paused, everything freezes: swimmers, tail animation, the clock and the re
 
 Open **Settings** (`S`). The game pauses while the panel is open. **Apply** confirms your changes and **Cancel** discards them. Either way, the game goes back to running or paused, whichever it was before.
 
-| Setting                   | Choices                                  | Notes                                         |
-| ------------------------- | ---------------------------------------- | --------------------------------------------- |
-| Population per army       | **1,000** (default), 5,000, 10,000       | ↻ Restarts. 5,000 and 10,000 are experimental |
-| Rendering quality         | High (default), Low                      | Rebuilds the visuals; the race continues      |
-| Simulation speed          | 0.25×, 0.5×, 1× (default), 2×            | Applies immediately                           |
-| Seed                      | Any whole number from 0 to 4,294,967,295 | ↻ Restarts. **Generate** picks a random one   |
-| Automatic restart         | On (default) / off                       | When off, the run stops at "Cycle complete"   |
-| Show navigation guides    | Off (default) / on                       | Draws the lanes the swimmers follow           |
-| Show developer statistics | Off (default) / on                       | Same as `D`                                   |
+| Setting                          | Choices                                            | Notes                                         |
+| -------------------------------- | -------------------------------------------------- | --------------------------------------------- |
+| Population per army              | 100 (Tactical), **1,000** (default), 5,000, 10,000 | ↻ Restarts. 5,000 and 10,000 are experimental |
+| Rendering quality                | High (default), Low                                | Rebuilds the visuals; the race continues      |
+| Simulation speed                 | 0.25×, 0.5×, 1× (default), 2×                      | Applies immediately                           |
+| Seed                             | Any whole number from 0 to 4,294,967,295           | ↻ Restarts. **Generate** picks a random one   |
+| Automatic restart                | On (default) / off                                 | When off, the run stops at "Cycle complete"   |
+| Show navigation guides           | Off (default) / on                                 | Draws the lanes the swimmers follow           |
+| Show developer statistics        | Off (default) / on                                 | Same as `D`                                   |
+| Show swimmers nearest to the egg | On (default) / off                                 | Match only: chevrons and "Nearest to egg"     |
 
 **Restore defaults** puts every setting back to its default value.
 
@@ -145,14 +172,14 @@ Open **Settings** (`S`). The game pauses while the panel is open. **Apply** conf
 
 **Sharing a setup.** The address bar always reflects the current settings, so you can copy the link to share an exact race. You can also type these parameters yourself:
 
-| Parameter     | Values                     | Example              |
-| ------------- | -------------------------- | -------------------- |
-| `preset`      | `small`, `medium`, `large` | `?preset=medium`     |
-| `seed`        | `0` to `4294967295`        | `?seed=42`           |
-| `quality`     | `high`, `low`              | `?quality=low`       |
-| `speed`       | `0.25`, `0.5`, `1`, `2`    | `?speed=0.5`         |
-| `autorestart` | `true`, `false`            | `?autorestart=false` |
-| `debug`       | `lanes`, `stats`           | `?debug=lanes,stats` |
+| Parameter     | Values                                 | Example              |
+| ------------- | -------------------------------------- | -------------------- |
+| `preset`      | `tactical`, `small`, `medium`, `large` | `?preset=tactical`   |
+| `seed`        | `0` to `4294967295`                    | `?seed=42`           |
+| `quality`     | `high`, `low`                          | `?quality=low`       |
+| `speed`       | `0.25`, `0.5`, `1`, `2`                | `?speed=0.5`         |
+| `autorestart` | `true`, `false`                        | `?autorestart=false` |
+| `debug`       | `lanes`, `stats`                       | `?debug=lanes,stats` |
 
 Combine them with `&`, for example `?preset=small&seed=42&quality=high&speed=1`. Invalid values are ignored: the default is used instead, and the browser console shows a short warning.
 

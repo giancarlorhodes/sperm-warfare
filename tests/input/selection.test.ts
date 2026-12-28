@@ -202,3 +202,29 @@ describe('match lifecycle', () => {
     expect(m.phase).toBe('briefing');
   });
 });
+
+describe('live drag-box count (Phase 1C.1A.1)', () => {
+  it('the preview count equals what the release selects (plain and Shift, many boxes)', () => {
+    const { w, c } = setup();
+    // Deterministic pseudo-random boxes over the Cyan spawn and beyond.
+    let s = 12345;
+    const rnd = () => (s = (s * 1103515245 + 12345) >>> 0) / 2 ** 32;
+    c.click(sx(c, w.posX[7]), sy(c, w.posY[7]), false); // start with one selected
+    for (let k = 0; k < 40; k++) {
+      const x0 = sx(c, 200 + rnd() * 1800);
+      const y0 = sy(c, 1800 + rnd() * 600);
+      const x1 = sx(c, 200 + rnd() * 1800);
+      const y1 = sy(c, 1800 + rnd() * 600);
+      const shift = k % 2 === 1;
+      const preview = c.previewBox(x0, y0, x1, y1, shift);
+      c.box(x0, y0, x1, y1, shift);
+      expect(c.selection.count).toBe(preview);
+    }
+  });
+
+  it('previews nothing once the match has a result', () => {
+    const { w, c } = setup();
+    w.match.result = RESULT_BLUE;
+    expect(c.previewBox(sx(c, 0), sy(c, 0), sx(c, 4000), sy(c, 2400), false)).toBe(0);
+  });
+});

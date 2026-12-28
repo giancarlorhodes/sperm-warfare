@@ -3,6 +3,13 @@
  * canvas CSS px into selection and Move actions on the MatchController, and
  * drives the transient visuals (drag box, order ping).
  *
+ * The drag-box count is a live preview of what a release would select. Swimmers
+ * keep moving under a stationary pointer, so the frame loop calls refresh()
+ * every frame. It recomputes only when what the box covers changed: a new tick
+ * or interpolation alpha (swimmers moved), or a new camera transform (scale or
+ * offset: guide inset, viewport resize), so the box keeps its screen position
+ * but now covers other world points. An unchanged paused drag costs nothing.
+ *
  * reset() (match restart or new world) cancels any gesture in progress and
  * clears the transient visuals, so a release from before the restart can
  * never change the fresh match's selection or issue an order in it.
@@ -12,13 +19,20 @@ import { PointerGesture } from './pointer';
 
 /** Transient battlefield visuals the input drives (implemented by the render layers). */
 export interface BattlefieldFeedback {
-  setBox(box: { x0: number; y0: number; x1: number; y1: number } | null): void;
+  /** Drag box (screen px) with the live count a release would select, or null to hide it. */
+  setBox(box: { x0: number; y0: number; x1: number; y1: number; count: number } | null): void;
   ping(x: number, y: number, valid: boolean): void;
   clearPing(): void;
 }
 
 export class BattlefieldInput {
   private readonly gesture: PointerGesture;
+  /** Stamp of the last preview count: displayed state (tick, alpha) and camera transform. */
+  private previewTick = NaN;
+  private previewAlpha = NaN;
+  private previewScale = NaN;
+  private previewOffsetX = NaN;
+  private previewOffsetY = NaN;
 
   constructor(
     private readonly controller: MatchController,
@@ -40,7 +54,45 @@ export class BattlefieldInput {
   move(x: number, y: number): void {
     if (!this.gesture.active) return;
     this.gesture.move(x, y);
-    this.feedback.setBox(this.gesture.boxActive ? this.gesture.box : null);
+    if (!this.gesture.boxActive) {
+      this.feedback.setBox(null);
+      return;
+    }
+    this.preview();
+  }
+
+  /**
+   * Per frame: re-count the drag box when the displayed swimmers moved
+   * (`tick` or `alpha` changed) or the camera transform changed (`scale`,
+   * `offsetX`, `offsetY`), even though the pointer did not.
+   */
+  refresh(tick: number, alpha: number): void {
+    if (!this.gesture.active || !this.gesture.boxActive) return;
+    const cam = this.controller.camera;
+    const scale = cam.scale;
+    const offsetX = cam.offsetX;
+    const offsetY = cam.offsetY;
+    if (
+      tick === this.previewTick &&
+      alpha === this.previewAlpha &&
+      scale === this.previewScale &&
+      offsetX === this.previewOffsetX &&
+      offsetY === this.previewOffsetY
+    ) {
+      return;
+    }
+    this.previewTick = tick;
+    this.previewAlpha = alpha;
+    this.previewScale = scale;
+    this.previewOffsetX = offsetX;
+    this.previewOffsetY = offsetY;
+    this.preview();
+  }
+
+  private preview(): void {
+    const b = this.gesture.box;
+    const count = this.controller.previewBox(b.x0, b.y0, b.x1, b.y1, this.gesture.additive);
+    this.feedback.setBox({ ...b, count });
   }
 
   /** Returns true if the release changed the selection or issued an order. */
@@ -61,6 +113,11 @@ export class BattlefieldInput {
   /** pointercancel / lost capture: abort with no effect. */
   cancel(): void {
     this.gesture.cancel();
+    this.previewTick = NaN;
+    this.previewAlpha = NaN;
+    this.previewScale = NaN;
+    this.previewOffsetX = NaN;
+    this.previewOffsetY = NaN;
     this.feedback.setBox(null);
   }
 

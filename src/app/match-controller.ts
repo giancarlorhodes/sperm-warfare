@@ -115,6 +115,21 @@ export class MatchController {
     );
   }
 
+  /** Live drag-box preview: the selection count a release at these screen corners would give. */
+  previewBox(sx0: number, sy0: number, sx1: number, sy1: number, shift: boolean): number {
+    if (!this.accepting) return 0;
+    return this.selection.countAfterBox(
+      this.world,
+      this.team,
+      this.alpha,
+      this.worldX(sx0),
+      this.worldY(sy0),
+      this.worldX(sx1),
+      this.worldY(sy1),
+      shift,
+    );
+  }
+
   selectAll(): void {
     if (this.accepting) this.selection.addAll(this.world, this.team);
   }

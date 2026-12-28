@@ -13,7 +13,7 @@ export interface GameRenderer {
    * Screen space (CSS px) reserved by the HUD at the top and bottom. The arena
    * is fitted into the remaining area so the HUD does not cover it.
    */
-  setInsets(top: number, bottom: number): void;
+  setInsets(top: number, bottom: number, left?: number): void;
   destroy(): void;
 }
 
@@ -47,9 +47,11 @@ export async function createRenderer(container: HTMLElement): Promise<GameRender
     app,
     world,
     camera,
-    setInsets(top, bottom) {
-      if (top === camera.insetTop && bottom === camera.insetBottom) return;
+    setInsets(top, bottom, left = 0) {
+      if (top === camera.insetTop && bottom === camera.insetBottom && left === camera.insetLeft)
+        return;
       camera.setInsets(top, bottom);
+      camera.setLeftInset(left);
       apply();
     },
     destroy() {

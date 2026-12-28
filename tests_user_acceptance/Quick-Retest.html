@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sperm Warfare · Quick retest</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        padding: 24px;
+        max-width: 880px;
+        background: #f2f6f6;
+        color: #153543;
+        font: 16px/1.5 system-ui;
+      }
+      header,
+      section {
+        padding: 22px;
+        margin: 14px 0;
+        border-radius: 14px;
+        background: white;
+        border: 1px solid #d6e1e3;
+      }
+      header {
+        background: #092936;
+        color: #f4fafb;
+      }
+      small {
+        font-weight: 700;
+        letter-spacing: 1px;
+        color: #78ede0;
+      }
+      h1,
+      h2,
+      p {
+        margin: 5px 0 10px;
+      }
+      h1 {
+        font-size: 30px;
+      }
+      h2 {
+        font-size: 20px;
+      }
+      article {
+        border-top: 1px solid #dae4e6;
+        padding: 10px 0;
+        break-inside: avoid;
+      }
+      strong {
+        color: #00615f;
+      }
+      b.grade {
+        display: inline-block;
+        text-align: center;
+        min-width: 36px;
+        background: #cef3e9;
+        border-radius: 6px;
+        padding: 3px 7px;
+        margin-right: 12px;
+      }
+      b.D,
+      b.F {
+        background: #ffdacb;
+        color: #86310f;
+      }
+      b.Untested {
+        background: #ebeff1;
+        color: #455761;
+      }
+      blockquote {
+        margin: 8px 0;
+        padding-left: 12px;
+        border-left: 3px solid #e1a857;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        margin-top: 12px;
+      }
+      input,
+      textarea,
+      select,
+      button {
+        font: inherit;
+        border: 1px solid #78939a;
+        border-radius: 7px;
+        padding: 9px;
+        max-width: 100%;
+        background: white;
+        color: inherit;
+      }
+      textarea,
+      input {
+        display: block;
+        width: 100%;
+        font-weight: 400;
+      }
+      textarea {
+        min-height: 72px;
+      }
+      select {
+        float: right;
+        margin-left: 10px;
+      }
+      button {
+        cursor: pointer;
+        background: #08605b;
+        color: white;
+        font-weight: 700;
+      }
+      footer {
+        position: sticky;
+        bottom: 0;
+        background: #e1efed;
+        padding: 14px;
+        border-radius: 12px;
+      }
+      output {
+        display: block;
+        font-weight: bold;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      a {
+        color: #096060;
+      }
+      @media print {
+        body {
+          padding: 0;
+          font-size: 12px;
+        }
+        header,
+        small {
+          background: white;
+          color: black;
+        }
+        footer {
+          position: static;
+        }
+        button {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <small>SPERM WARFARE / QUICK RETEST 02</small>
+      <div id="savedAt"></div>
+      <h1>Did my choices change the race?</h1>
+      5–10 minutes · Offline form · Save a new HTML copy after each session.
+    </header>
+    <section>
+      <h2>Play three short races</h2>
+      <p>
+        Keep the same seed, speed and population. First let Cyan race without orders. Then restart
+        with R and try your own tactic. Restart again and try a different route or timing. Predict
+        each outcome before you start. Note what actually happened.
+      </p>
+      <label>Tester initials · date<input id="tester" placeholder="G · YYYY-MM-DD" /></label>
+      <label>Checkpoint<input id="checkpoint" value="1C.1-A.1" /></label>
+      <label>Build<input id="build" placeholder="Short Git commit" /></label>
+      <label
+        >Seed · swimmers per side · speed<input
+          value="20261221 · 1,000 · 0.5×"
+          title="Swimmers per side: 100 (tactical), 1,000, 5,000 or 10,000" /></label
+      ><label>Baseline<input placeholder="Prediction / order / actual result" /></label
+      ><label>Tactic 1<input placeholder="Prediction / order / actual result" /></label
+      ><label>Tactic 2<input placeholder="Prediction / order / actual result" /></label>
+    </section>
+    <section>
+      <h2>Grade the game</h2>
+      <p>
+        A excellent · B good · C mixed · D poor · F absent or broken. Leave untested rows blank. The
+        seven experience grades use the original 4-to-0 scale. Selection is scored separately.
+      </p>
+      <article>
+        <label
+          ><select aria-label="Clarity">
+            <option value="">—</option>
+            <option>A</option>
+            <option>B</option>
+            <option>C</option>
+            <option>D</option>
+            <option>F</option></select
+          >Clarity</label
+        >Could I tell why the winner won?
+      </article>
+      <article>
+        <label
+          ><select aria-label="Visual readability">
+            <option value="">—</option>
+            <option>A</option>
+            <option>B</option>
+            <option>C</option>
+            <option>D</option>
+            <option>F</option></select
+          >Visual readability</label
+        >Could I follow the leaders without help obscuring them?
+      </article>
+      <article>
+        <label
+          ><select aria-label="Responsiveness">
+            <option value="">—</option>
+            <option>A</option>
+            <option>B</option>
+            <option>C</option>
+            <option>D</option>
+            <option>F</option></select
+          >Responsiveness</label
+        >Did swimmers react promptly?
+      </article>
+      <article>
+        <label
+          ><select aria-label="Pacing">
+            <option value="">—</option>
+            <option>A</option>
+            <option>B</option>
+            <option>C</option>
+            <option>D</option>
+            <option>F</option></select
+          >Pacing</label
+        >Did I have time to change my mind?
+      </article>
+      <article>
+        <label
+          ><select aria-label="Agency">
+            <option value="">—</option>
+            <option>A</option>
+            <option>B</option>
+            <option>C</option>
+            <option>D</option>
+            <option>F</option></select
+          >Agency</label
+        >Could I predict how my order would affect the race?
+      </article>
+      <article>
+        <label
+          ><select aria-label="Strategy">
+            <option value="">—</option>
+            <option>A</option>
+            <option>B</option>
+            <option>C</option>
+            <option>D</option>
+            <option>F</option></select
+          >Strategy</label
+        >Did two different tactics feel worth trying?
+      </article>
+      <article>
+        <label
+          ><select aria-label="Replay appeal">
+            <option value="">—</option>
+            <option>A</option>
+            <option>B</option>
+            <option>C</option>
+            <option>D</option>
+            <option>F</option></select
+          >Replay appeal</label
+        >Would I play again without being asked?
+      </article>
+      <article>
+        <label
+          ><select aria-label="Selection">
+            <option value="">—</option>
+            <option>A</option>
+            <option>B</option>
+            <option>C</option>
+            <option>D</option>
+            <option>F</option></select
+          >Selection</label
+        >Could I see my drag box and selected swimmers?
+      </article>
+    </section>
+    <section>
+      <label>One moment that felt skillful or random<textarea></textarea></label
+      ><label>One change I want most<textarea></textarea></label
+      ><label>Decision<input placeholder="Proceed / Retest / Revisit direction" /></label>
+    </section>
+    <footer>
+      <output></output>
+      <p id="status">Save before closing. Reopen your downloaded HTML to continue.</p>
+      <button type="button">Save completed HTML</button>
+    </footer>
+    <script>
+      const fields = () => Array.from(document.querySelectorAll('input,textarea,select'));
+      function score() {
+        const s = Array.from(document.querySelectorAll('select'), (el) => el.value);
+        const v = s
+          .slice(0, 7)
+          .filter(Boolean)
+          .map((g) => 'FDCBA'.indexOf(g));
+        document.querySelector('output').textContent =
+          'Experience ' +
+          v.length +
+          '/7 graded · ' +
+          (v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(2) + '/4' : 'unscored') +
+          ' · Selection ' +
+          (s[7] || 'unscored');
+      }
+      function snapshot() {
+        const copy = document.documentElement.cloneNode(true);
+        const originals = fields();
+        copy.querySelectorAll('input,textarea,select').forEach((el, i) => {
+          const v = originals[i].value;
+          if (el.tagName === 'INPUT') el.setAttribute('value', v);
+          else if (el.tagName === 'TEXTAREA') el.textContent = v;
+          else Array.from(el.options).forEach((o) => o.toggleAttribute('selected', o.value === v));
+        });
+        const now = new Date();
+        const when = now.toISOString().replace(/[:.]/g, '-');
+        const offset = -now.getTimezoneOffset();
+        const pad = (n) => String(n).padStart(2, '0');
+        const local =
+          new Date(now.getTime() + offset * 60000).toISOString().slice(0, -1).replace('T', ' ') +
+          ' UTC' +
+          (offset < 0 ? '-' : '+') +
+          pad(Math.floor(Math.abs(offset) / 60)) +
+          ':' +
+          pad(Math.abs(offset) % 60);
+        copy.querySelector('#savedAt').textContent = 'Saved locally at ' + local;
+        const build =
+          document
+            .querySelector('#build')
+            .value.replace(/[^A-Za-z0-9_-]/g, '')
+            .slice(0, 32) || 'unknown';
+        const checkpoint =
+          document
+            .querySelector('#checkpoint')
+            .value.replace(/[^A-Za-z0-9._-]/g, '')
+            .slice(0, 24) || 'unknown';
+        copy.querySelector('#status').textContent =
+          'Saved (UTC) ' + when + ' · Save a new copy after editing.';
+        copy.querySelector('title').textContent = 'Sperm Warfare · Retest ' + when;
+        return {
+          name: when + '_' + checkpoint + '_' + build + '.html',
+          data: '<!doctype html>' + copy.outerHTML,
+        };
+      }
+      document.querySelector('button').onclick = () => {
+        score();
+        const file = snapshot(),
+          a = document.createElement('a');
+        a.download = file.name;
+        a.href = URL.createObjectURL(new Blob([file.data], { type: 'text/html;charset=utf-8' }));
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+        document.querySelector('#status').textContent =
+          'Check Downloads for ' + file.name + ' before closing.';
+      };
+      document.addEventListener('input', () => {
+        score();
+        document.querySelector('#status').textContent =
+          'Unsaved edits · Save a copy before closing.';
+      });
+      score();
+    </script>
+  </body>
+</html>

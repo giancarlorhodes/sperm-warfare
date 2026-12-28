@@ -278,9 +278,44 @@ Entry: `?mode=match`. Simulation (the default URL) is unchanged; the menu arrive
   - `input/pointer.ts`: click vs box by `dragThresholdPx`; right button orders; pointer capture; cancel aborts cleanly.
   - `input/battlefield-input.ts` (DOM-free): turns gestures into controller actions and drives the drag box and order ping. A match restart or new world calls `reset()`, which cancels any gesture in progress and clears the box and ping, so a release from before the restart can never change the new match's selection or issue an order (tested).
   - `app/match-lifecycle.ts`: briefing (paused at tick 0, 0.5×) → running → ended. Restart clears selection, queue, log, orders, markers and result.
-  - Overlays: selection rings in one ParticleContainer, drag box and destination / queued markers as Graphics redrawn on change. No path lines in A.
-  - The result banner shows the outcome, the winner's simulated time and route ("after your order" / "swimming on its own" · channel / flank lane). It never shows a margin, because the match freezes at the first contact and the loser's time is not measured.
+  - Overlays: selection rings in one ParticleContainer, drag box and destination / queued markers as Graphics redrawn on change. (1C.1A.1 adds ring tiers, ordered pips and straight order lines; see below.)
+  - The result banner shows the outcome, the winner's simulated time and route. It never shows a margin, because the match freezes at the first contact and the loser's time is not measured. (1C.1A.1 replaces it with the result summary below.)
 - **Gameplay gate** (`tests/gameplay/playtest.test.ts`, real selection and command pipeline, seed 20261221, camera 1600×900): untouched → DRAW at tick 418; box over the right part of the Cyan spawn (world 1300–1720 × 2000–2360), Move to (2000, 1500) → VICTORY at 410 (8/8 probe seeds); Ctrl+A, Move to (330, 1300) → DEFEAT at 418. Reproduced in a browser with real CDP mouse events. The gate never writes simulation state, not even in helpers. Margins (how far ahead the winner was) need stepping past the result, so they live only in the separate analysis tool `bench/margins.ts` (`tsx bench/margins.ts`), which is not part of `npm test`.
+
+### Gameplay readability (Phase 1C.1A.1)
+
+Response to Human Playtest 01 (controls A; experience D: clarity, readability, agency and strategy low). **No simulation change**: everything below reads world state in the app and render layers. Pins, hashes and the G1–G3 gate are untouched by construction.
+
+- **Guide panel** (`src/ui/hud.ts`, `.guide`): the mission card and the modal Help dialog are merged into one docked, **non-modal** panel on the left (`role="complementary"`, no backdrop, no focus trap). `?`, the Help button, `Esc` and × toggle it. It never changes pause state, and its pointer events stop at the DOM, so they never reach the canvas. The battlefield stays playable while it is open: only Settings blocks the battlefield. It opens at every match start (briefing). Settings stays a modal dialog.
+- **Camera left inset** (`src/render/camera.ts`): `insetLeft` joins the top and bottom insets. `leftInsetFor(camera, panelRight, gap)` returns 0 when the arena already clears the panel at the no-inset fit, otherwise `panelRight + GUIDE.gapPx`. The inset is capped at 45% of the width. The fit then centres the arena in the remaining band, so it shifts right and shrinks only when the height does not already limit it. All screen↔world maths still goes through the single Camera, so picking, orders and markers stay aligned (tests, plus a browser check after toggling the guide and changing preset).
+- **Selection visibility** (`render/selection-layer.ts`, `render/selection-style.ts`, values in `MARKERS`):
+  - The drag box has a 2 px light border, a 1 px dark outer edge and a 4% fill.
+  - A **live count** label shows `Selection.countAfterBox`, which uses the same `inBox` predicate as release, so it always equals what release selects (randomised test). The frame loop calls `BattlefieldInput.refresh(tick, alpha)` every frame, so the count also follows swimmers moving under a stationary pointer; it recounts only when the displayed state (tick or alpha) or the camera transform (scale, offsetX, offsetY: guide inset, resize) changed.
+  - **Ring tiers** by selection size (`MARKERS.ringTiers`: 1 / ≤ 25 / ≤ 150 / more) shrink and fade the rings, ending in small cyan-tinted rings, so the whole army reads as dots, not a glow.
+  - **Ordered pips**: unselected player-team swimmers under `ORDER_MOVE` get a faint cyan dot. Internal recovery moves (`ORDER_RECOVER`) are excluded. Selected wins over ordered.
+  - **Order lines** (`render/race-layer.ts`): a dashed straight line from each active player group's live centroid to its destination ring. This is truthful in Checkpoint A because Move is direct-line steering. The lines are hidden once the match is decided.
+  - The Cyan panel's Selected value becomes a chip, and the status line adds "· N selected".
+- **Nearest to egg** (`src/app/race-feedback.ts`): per team, the alive SWIMMING swimmer with the smallest straight-line distance to touching the membrane, `max(0, |p − egg| − (membraneRadius + radius))`. That is the victory circle; ties go to the lower ID. It is shown as team-coloured chevrons and "Nearest to egg N wu" in the team panels, and can be turned off with the `showNearest` setting (match only, default on, not in the URL).
+  - **Limitation:** straight-line is not route distance. A swimmer behind a lobe can be nearer yet farther to swim. Route distance would need resume and route prediction for ordered units (Checkpoint B navigation), so a mixed metric would be quietly wrong. The UI says "nearest", never "leading".
+  - Cost: `RaceFeedback.update` recomputes at most once per simulation tick (not per frame), and costs one O(capacity) scan per team for the nearest swimmer (2 passes) plus one centroid pass only while `activeMoves[player] > 0`: at most 3 O(capacity) passes per tick, over typed arrays, with no allocation. Distances in the HUD and the result use the shared `formatDistance` (`src/app/distance-format.ts`): whole wu with separators, "<1 wu" for any positive distance below 1, and "0 wu" only for contact.
+- **Result summary** (`src/app/result-summary.ts`, pure and unit-tested; replaces the old `resultView` in `main.ts`). It states facts, never causes:
+  - who touched first, or the draw reason (same tick, none left, time limit);
+  - the deciding swimmer's number and order history, from `orderKind`, `orderedSince` and the command log: "was following your Move order (issued at …)", "received your Move order at …, then swam on its own via the …", "swam on its own via the …, with no order", or "was swimming clear of tissue after your Move order";
+  - the nearest opposing swimmer's straight-line distance in the frozen final state;
+  - the finish time in simulated time with the tick, swimming counts, and orders given ("+" when the log is incomplete).
+  - A test forbids causal wording ("because", "won by", "thanks to", …). There is still no margin: `bench/margins.ts` is never imported by the app.
+  - The banner moved to **bottom-centre** above the control bar, so the egg and the channel finish stay visible. The deciding swimmer(s) get a gold double ring.
+- **Tactical preset** (`src/config/presets.ts`): `tactical` = 100 per army, `racerScale` 1, so body size, turning and formation spacing are identical to the default game, with only fewer bodies. Lanes split 50/50. `RENDER.presetDisplayScale.tactical` = 1.5 enlarges the **sprites only**; simulation radii are unchanged. Available through the URL (`?preset=tactical`), the Settings list ("100 · Tactical") and the bench.
+  - Measured with the real pipeline at seeds 20261221 and 1–7: untouched → DRAW 8/8 (ticks 407–452); G2-style corner-cut → WIN 8/8 (393–433); all to the far flank → LOSS 8/8 (410–453). The test asserts ≥ 6/8, not exact ticks.
+- **Config** (`src/config/input.ts`, `src/config/render.ts`):
+  - `MARKERS.box` (line, edge, fill, label);
+  - `MARKERS.ringTiers`;
+  - `MARKERS.orderPip`;
+  - `MARKERS.orderLine` (color, alpha, width, dash, gap);
+  - `MARKERS.nearest` (size, offset, outline);
+  - `MARKERS.winner`;
+  - `GUIDE.gapPx`;
+  - `RENDER.presetDisplayScale`.
 
 ### Simulation approximations
 

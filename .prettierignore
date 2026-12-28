@@ -2,3 +2,7 @@ dist
 coverage
 node_modules
 package-lock.json
+# Archived human playtest reviews are immutable records: never reformat them.
+# (The reusable forms, index and README in that folder stay formatted.)
+tests_user_acceptance/Sperm-Warfare-*.md
+tests_user_acceptance/[0-9]*_*.html

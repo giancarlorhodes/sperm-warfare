@@ -40,6 +40,11 @@ export class PointerGesture {
     return { x0: this.x0, y0: this.y0, x1: this.x1, y1: this.y1 };
   }
 
+  /** Shift was held when the gesture started (additive box). */
+  get additive(): boolean {
+    return this.shift;
+  }
+
   get active(): boolean {
     return this.button >= 0;
   }

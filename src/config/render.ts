@@ -76,6 +76,13 @@ export const RENDER = {
   arenaBorderColor: 0x123446,
   arenaBorderAlpha: 0.45,
 
+  /**
+   * Extra sprite scale per population preset (rendering only: collision radii,
+   * selection and victory use the unchanged simulation sizes). Larger sprites
+   * make individual swimmers easier to follow in the 100-per-army preset.
+   */
+  presetDisplayScale: { tactical: 1.5, small: 1, medium: 1, large: 1 },
+
   /** Team colours as numbers (lane guides, UI). Must match swimmer.palette[team].body. */
   teamColors: [0x39e6ff, 0xffc65a],
 

@@ -4,7 +4,7 @@
  * produces a warning. Population can only be chosen through the fixed
  * presets, so a URL can never request an unbounded allocation.
  *
- *   ?preset=small|medium|large   population per army (1k / 5k / 10k)
+ *   ?preset=tactical|small|medium|large   population per army (100 / 1k / 5k / 10k)
  *   ?seed=0..4294967295          decimal digits only
  *   ?quality=high|low
  *   ?speed=0.25|0.5|1|2

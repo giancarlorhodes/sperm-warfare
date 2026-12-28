@@ -30,6 +30,9 @@ import {
 } from '../src/sim';
 import { buildScenario, type ScenarioName } from './scenarios';
 
+/** Units per side as a short label: 100 stays 100, 1000 becomes 1k. */
+const sizeLabel = (n: number): string => (n < 1000 ? String(n) : `${(n / 1000).toFixed(0)}k`);
+
 const args = process.argv.slice(2);
 const quick = args.includes('--quick');
 const ticksArg = args.find((a) => a.startsWith('--ticks='));
@@ -63,7 +66,7 @@ function runTickBench(scenario: ScenarioName, preset: PresetName, sizing: Sizing
   console.log(
     [
       scenario.padEnd(10),
-      `${(config.perTeam / 1000).toFixed(0)}k`.padStart(4),
+      sizeLabel(config.perTeam).padStart(4),
       sizing.padEnd(6),
       `p50 ${pct(times, 50).toFixed(2).padStart(6)}`,
       `p95 ${pct(times, 95).toFixed(2).padStart(6)}`,
@@ -166,7 +169,7 @@ function runResetBench(): void {
     }
     times.sort();
     console.log(
-      `reset ${preset.padEnd(6)} ${(config.perTeam / 1000).toFixed(0)}k/side scaled  ` +
+      `reset ${preset.padEnd(6)} ${sizeLabel(config.perTeam)}/side scaled  ` +
         `50 resets: p50 ${pct(times, 50).toFixed(2)} ms  max ${times[49].toFixed(2)} ms`,
     );
   }
@@ -178,7 +181,7 @@ console.log(
 console.log(
   `seed ${SEED}, ${WARMUP} warm-up + ${MEASURED} measured ticks per run (tick = ${(1000 / 30).toFixed(1)} ms budget at 30 Hz)\n`,
 );
-const presets: PresetName[] = quick ? ['small'] : ['small', 'medium', 'large'];
+const presets: PresetName[] = quick ? ['small'] : ['tactical', 'small', 'medium', 'large'];
 for (const sizing of ['fixed', 'scaled'] as Sizing[]) {
   for (const scenario of ['open', 'bottleneck', 'egg', 'orbit'] as ScenarioName[]) {
     for (const preset of presets) runTickBench(scenario, preset, sizing);

@@ -20,6 +20,7 @@ describe('settings defaults', () => {
       seed: SIM.defaultSeed,
       showLanes: false,
       showStats: false,
+      showNearest: true,
     });
   });
 
@@ -36,6 +37,7 @@ describe('settings defaults', () => {
       seed: 42,
       showLanes: true,
       showStats: false,
+      showNearest: true,
     });
   });
 });

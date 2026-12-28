@@ -17,6 +17,8 @@ export interface DemoSettings {
   readonly seed: number;
   readonly showLanes: boolean;
   readonly showStats: boolean;
+  /** Player match: chevrons on each army's swimmer nearest to the egg (not part of the URL). */
+  readonly showNearest: boolean;
 }
 
 export function defaultSettings(): DemoSettings {
@@ -28,6 +30,7 @@ export function defaultSettings(): DemoSettings {
     seed: SIM.defaultSeed,
     showLanes: RENDER.debug.showLanes,
     showStats: false,
+    showNearest: true,
   };
 }
 
@@ -42,6 +45,7 @@ export function settingsFromUrl(url: UrlOptions): DemoSettings {
     seed: url.seed ?? d.seed,
     showLanes: url.showLanes,
     showStats: url.showStats,
+    showNearest: d.showNearest,
   };
 }
 

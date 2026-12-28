@@ -7,6 +7,7 @@ describe('URL parameters', () => {
   });
 
   it.each([
+    ['tactical', 'tactical'],
     ['small', 'small'],
     ['medium', 'medium'],
     ['large', 'large'],
@@ -96,5 +97,14 @@ describe('URL parameters', () => {
     expect(parseSeed('-5')).toBeNull();
     expect(parseSeed('')).toBeNull();
     expect(parseSeed('1.0')).toBeNull();
+  });
+});
+
+describe('tactical preset URL (Phase 1C.1A.1)', () => {
+  it('round-trips ?preset=tactical and still rejects free-form populations', () => {
+    expect(parseUrlOptions('?preset=tactical&mode=match').options.preset).toBe('tactical');
+    const r = parseUrlOptions('?preset=100');
+    expect(r.options.preset).toBe('small');
+    expect(r.warnings.length).toBe(1);
   });
 });
