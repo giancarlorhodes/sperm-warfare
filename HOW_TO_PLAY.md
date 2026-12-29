@@ -43,7 +43,7 @@ What happens during a run:
 
 Open http://localhost:5173/?mode=match. The match starts **paused** at 0.5× speed with **100 swimmers per army** (Tactical), with the **Guide** docked on the left: your objective, the controls, and a **More about the match** section. The guide never pauses or blocks the game, and the arena moves right so the guide does not cover it. Hide it with **×**, `?` or `Esc`, and show it again with `?` or the **Help** button.
 
-In a player match, enter a name beside **Cyan** (required, up to 20 characters). Press **Enter** to start against **Amber · Autobot**. Restart to edit your name. Reloading the page clears it.
+You control **Cyan · player** against **Amber · Autobot**. Press **Space** or click **Start** to begin.
 
 Choose the army size in Settings or the address: **10 · Squad** (`preset=squad`), **100 · Tactical** (default), **200 · Skirmish** or **500 · Battle**. Smaller armies are drawn larger (2× at Squad, 1.5× at Tactical, 1.35× at Skirmish, 1.15× at Battle); only the picture is larger, not the swimmers' bodies. For precise orders, pause with **Space** or use **0.25×**.
 

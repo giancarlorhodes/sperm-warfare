@@ -114,7 +114,6 @@ export interface Hud {
   /** Right edge (CSS px) of the open guide panel, or 0 when it is closed. */
   guideRight(): number;
   /** Switches labels, help and controls between simulation and player match. */
-  confirmPlayerName(): boolean;
   setMode(mode: 'simulation' | 'match'): void;
   /** Match result banner, or null to hide it. */
   showResult(result: ResultView | null): void;
@@ -213,30 +212,12 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     const fill = el('div', 'team-bar-fill');
     bar.append(fill);
     panel.append(head, stats, bar);
-    const you = el('span', 'you-badge', 'You', { title: 'You command this army' });
-    you.hidden = true;
-    head.insertBefore(you, pop);
-    return { panel, pop, swim, arr, fill, lastFill: -1, s2, s3, sel, you, s4, near };
-  });
-  const player = el('input', 'player-name', '', {
-    'aria-label': 'Cyan player name (required)',
-    placeholder: 'Your name',
-    maxlength: '20',
-    required: '',
-    autocomplete: 'off',
-    dir: 'auto',
-  });
-  player.hidden = true;
-  teamEls[0].you.before(player);
-  teamEls[1].you.textContent = 'Autobot';
-  teamEls[1].you.title = 'Autonomous opponent';
-  player.addEventListener('input', () => player.setCustomValidity(''));
-  player.addEventListener('keydown', (event) => {
-    event.stopPropagation();
-    if (event.key === 'Enter' && !event.isComposing && !event.repeat) {
-      event.preventDefault();
-      cb.onAction('togglePause');
-    } else if (event.key === 'Escape') player.blur();
+    const badge = el('span', 'team-badge', t === 0 ? 'player' : 'Autobot', {
+      title: t === 0 ? 'You command this army' : 'Autonomous opponent',
+    });
+    badge.hidden = true;
+    head.insertBefore(badge, pop);
+    return { panel, pop, swim, arr, fill, lastFill: -1, s2, s3, sel, badge, s4, near };
   });
   const center = el('div', 'hud-center');
   const title = el('h1', 'title', 'Sperm Warfare');
@@ -674,14 +655,7 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
           m.match.queued > 0
             ? ` · ${m.match.queued} order${m.match.queued > 1 ? 's' : ''} queued`
             : '';
-        if (player.hidden === m.match.briefing) {
-          player.hidden = !m.match.briefing;
-          teamEls[0].you.hidden = m.match.briefing;
-        }
-        if (m.match.briefing)
-          s = player.value.trim()
-            ? `Paused · press ${document.activeElement === player ? 'Enter' : 'Space'} to start${q}`
-            : `Enter your name by Cyan · Enter to start${q}`;
+        if (m.match.briefing) s = `Paused · press Space to start${q}`;
         else if (m.status === 'paused') s = `Tactical pause${q}`;
         else if (m.status === 'complete') s = 'Match over';
         else
@@ -761,25 +735,16 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
     guideRight() {
       return helpOpen ? guide.getBoundingClientRect().right : 0;
     },
-    confirmPlayerName() {
-      player.value = player.value.trim();
-      player.setCustomValidity(player.value ? '' : 'Enter your name next to Cyan.');
-      if (!player.reportValidity()) return false;
-      player.blur();
-      setText(teamEls[0].you, player.value);
-      teamEls[0].you.title = player.value;
-      return true;
-    },
     setMode(next) {
       appMode = next;
       const match = next === 'match';
       setText(mode, match ? 'Player match' : 'Simulation');
       mode.title = match ? 'You command Cyan; Amber is autonomous' : 'Autonomous simulation mode';
       newSeedBtn.hidden = match;
-      teamEls[0].you.hidden = true;
-      player.hidden = !match;
-      teamEls[1].you.hidden = !match;
-      for (const e of teamEls) e.s2.hidden = match;
+      for (const e of teamEls) {
+        e.badge.hidden = !match;
+        e.s2.hidden = match;
+      }
       teamEls[0].s3.hidden = !match;
       setText(guideTitle, match ? 'Guide · Player match' : 'Guide · Simulation');
       nearestCheck.hidden = !match;
@@ -862,7 +827,7 @@ Nothing is controlled by you yet: every swimmer steers itself.</p>
 `;
 
 const CONTROLS_HTML = `
-<p>Enter your name beside <strong class="c0">Cyan</strong> and press Enter to start. You command Cyan against Autobot. <strong class="c1">Amber</strong> swims on its own.
+<p>You command <strong class="c0">Cyan</strong>. Autobot commands <strong class="c1">Amber</strong>. Press Space to start.
 The first army to <strong>touch the egg membrane</strong> wins.</p>
 <table class="keys">
   <tr><td>Click</td><td>Select a swimmer</td></tr>

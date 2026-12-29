@@ -328,10 +328,7 @@ async function main(): Promise<void> {
         if (isMatch) {
           if (matchLife.phase === 'ended') break;
           // The guide stays open: it is docked beside the arena, not over it.
-          if (matchLife.phase === 'briefing') {
-            if (!hud.confirmPlayerName()) break;
-            matchLife.start();
-          }
+          if (matchLife.phase === 'briefing') matchLife.start();
         }
         setPauseReason('manual', !pause.manual);
         break;
