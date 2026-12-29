@@ -1,0 +1,57 @@
+name: Publish game
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test -- --testTimeout=20000
+      - run: npm run build
+      - name: Open the tactical match by default on Pages
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const file = 'dist/index.html';
+          const html = fs.readFileSync(file, 'utf8');
+          if (!html.includes('<head>')) throw Error('Missing head in built game');
+          const start = '<script>if(!location.search)history.replaceState(null,"",location.pathname+"?mode=match&preset=tactical"+location.hash)</script>';
+          fs.writeFileSync(file, html.replace('<head>', '<head>' + start));
+          NODE
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy game
+        id: deployment
+        uses: actions/deploy-pages@v4
