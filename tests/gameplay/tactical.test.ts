@@ -7,7 +7,7 @@
  * pipeline (MatchController -> CommandQueue -> step); nothing writes state.
  */
 import { describe, expect, it } from 'vitest';
-import { buildMatchConfig, MATCH_RULES, PRESETS } from '../../src/config';
+import { buildMatchConfig, MATCH_RULES, PLAYABLE_PRESETS } from '../../src/config';
 import { LANE_CHANNEL, LANE_FLANK } from '../../src/config/arena';
 import { RENDER } from '../../src/config/render';
 import { MatchController } from '../../src/app/match-controller';
@@ -62,9 +62,10 @@ function play(seed: number, script?: Script) {
 
 describe('tactical preset (100 per army)', () => {
   it('is 100 per army at the default body size, and is offered by the closed preset list', () => {
-    expect(PRESETS.tactical).toEqual({ perTeam: 100, racerScale: 1 });
-    expect(Object.keys(PRESETS)).toEqual(['tactical', 'small', 'medium', 'large']);
-    expect(config.racer).toEqual(buildMatchConfig('small', 'scaled').racer);
+    expect(PLAYABLE_PRESETS.tactical).toEqual({ perTeam: 100, racerScale: 1 });
+    // Phase 1C.1A.2: the closed playable list is exactly these four.
+    expect(Object.keys(PLAYABLE_PRESETS)).toEqual(['squad', 'tactical', 'skirmish', 'battle']);
+    expect(config.racer).toEqual(buildMatchConfig('reference', 'scaled').racer);
     const w = createMatch(config, 1);
     expect(w.perTeam).toBe(100);
     expect(w.capacity).toBe(200);

@@ -6,11 +6,12 @@ describe('URL parameters', () => {
     expect(parseUrlOptions('')).toEqual({ options: defaultUrlOptions(), warnings: [] });
   });
 
+  // Phase 1C.1A.2: exactly the four playable presets (legacy keys: see url-population.test.ts).
   it.each([
+    ['squad', 'squad'],
     ['tactical', 'tactical'],
-    ['small', 'small'],
-    ['medium', 'medium'],
-    ['large', 'large'],
+    ['skirmish', 'skirmish'],
+    ['battle', 'battle'],
   ])('accepts preset=%s', (value, preset) => {
     const r = parseUrlOptions(`?preset=${value}`);
     expect(r.options.preset).toBe(preset);
@@ -19,12 +20,12 @@ describe('URL parameters', () => {
 
   it('accepts every supported value, combined', () => {
     const r = parseUrlOptions(
-      '?preset=small&seed=42&quality=high&speed=1&debug=lanes&autorestart=false',
+      '?preset=squad&seed=42&quality=high&speed=1&debug=lanes&autorestart=false',
     );
     expect(r.warnings).toEqual([]);
     expect(r.options).toEqual({
       mode: 'simulation', // 1C.1: the mode parameter (default simulation)
-      preset: 'small',
+      preset: 'squad',
       seed: 42,
       quality: 'high',
       speed: 1,
@@ -60,6 +61,8 @@ describe('URL parameters', () => {
     ['seed=12.5', 'seed'],
     ['seed=', 'seed'],
     ['quality=ultra', 'quality'],
+    ['speed=0.1', 'speed'],
+    ['speed=0.10', 'speed'],
     ['speed=3', 'speed'],
     ['speed=0', 'speed'],
     ['speed=-1', 'speed'],
@@ -82,8 +85,8 @@ describe('URL parameters', () => {
   });
 
   it('keeps valid values when others are invalid', () => {
-    const r = parseUrlOptions('?preset=medium&seed=abc&quality=low');
-    expect(r.options.preset).toBe('medium');
+    const r = parseUrlOptions('?preset=skirmish&seed=abc&quality=low');
+    expect(r.options.preset).toBe('skirmish');
     expect(r.options.seed).toBeNull();
     expect(r.options.quality).toBe('low');
     expect(r.warnings).toHaveLength(1);
@@ -104,7 +107,7 @@ describe('tactical preset URL (Phase 1C.1A.1)', () => {
   it('round-trips ?preset=tactical and still rejects free-form populations', () => {
     expect(parseUrlOptions('?preset=tactical&mode=match').options.preset).toBe('tactical');
     const r = parseUrlOptions('?preset=100');
-    expect(r.options.preset).toBe('small');
+    expect(r.options.preset).toBe('tactical'); // the default since Phase 1C.1A.2
     expect(r.warnings.length).toBe(1);
   });
 });

@@ -19,3 +19,6 @@ npm-debug.log*
 # OS / editor
 .DS_Store
 Thumbs.db
+
+# Local-only playtest submission index (personal; see tests_user_acceptance/README.md)
+tests_user_acceptance/local-reviews.js

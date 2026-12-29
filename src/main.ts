@@ -1,6 +1,6 @@
 import { buildMatchConfig, LOOP, MATCH_RULES, SIM_RULES } from './config';
 import { GUIDE, INPUT } from './config/input';
-import { DEMO, nextSeed, MAX_SEED, type PlaybackSpeed } from './config/demo';
+import { DEMO, nextSeed, MAX_SEED } from './config/demo';
 import { RENDER, RENDER_QUALITY, type RenderQualityName } from './config/render';
 import { parseUrlOptions } from './config/url';
 import { keyAction, type KeyAction } from './app/keys';
@@ -140,9 +140,6 @@ async function main(): Promise<void> {
   /** Simulation (1B.4 demonstration) or player match (Phase 1C.1). Fixed per page load in Checkpoint A. */
   const mode = parsed.options.mode;
   const isMatch = mode === 'match';
-  if (isMatch && !new URLSearchParams(location.search).has('speed')) {
-    settings = { ...settings, speed: INPUT.matchSpeed as PlaybackSpeed };
-  }
   const rules = isMatch ? MATCH_RULES : SIM_RULES;
   const matchConfig = (): ReturnType<typeof buildMatchConfig> =>
     buildMatchConfig(settings.preset, undefined, { rules });
@@ -168,13 +165,11 @@ async function main(): Promise<void> {
   }
 
   // ------------------------------------------------------------ scene
+  /** Render-only sprite scale of the current preset (also widens the click tolerance). */
+  const displayScale = (): number => RENDER.presetDisplayScale[settings.preset];
   let world = createMatch(matchConfig(), settings.seed);
   let visuals = buildVisuals(world, settings.quality, renderer, settings.showLanes);
-  let swarm: SwarmLayer = createSwarmLayer(
-    world,
-    visuals.atlas,
-    RENDER.presetDisplayScale[settings.preset],
-  );
+  let swarm: SwarmLayer = createSwarmLayer(world, visuals.atlas, displayScale());
   const slots = {
     arena: new Container(),
     far: new Container(),
@@ -187,8 +182,11 @@ async function main(): Promise<void> {
 
   // Player-match input pipeline and feedback layers (unused in simulation mode).
   const controller = new MatchController(world, renderer.camera);
+  controller.displayScale = displayScale();
   const matchLife = new MatchLifecycle();
-  let selectionLayer: SelectionLayer = createSelectionLayer(world.capacity);
+  let selectionLayer: SelectionLayer = createSelectionLayer(world.capacity, displayScale());
+  /** Badge safe area (viewport minus HUD bars and the open guide), reapplied after rebuilds. */
+  let safeArea = { x0: 0, y0: 0, x1: window.innerWidth, y1: window.innerHeight };
   const orderLayer = createOrderLayer();
   // Read-only race feedback (nearest to egg, order lines, result highlight).
   const raceFeedback = new RaceFeedback(world.config.orders.maxGroups);
@@ -272,13 +270,15 @@ async function main(): Promise<void> {
   const rebuildPopulation = (): void => {
     swarm.destroy();
     world = createMatch(matchConfig(), settings.seed);
-    swarm = createSwarmLayer(world, visuals.atlas, RENDER.presetDisplayScale[settings.preset]);
+    swarm = createSwarmLayer(world, visuals.atlas, displayScale());
     slots.swarm.addChild(swarm.container);
     controller.setWorld(world);
+    controller.displayScale = displayScale();
     raceFeedback.reset();
     input.reset();
     selectionLayer.destroy();
-    selectionLayer = createSelectionLayer(world.capacity);
+    selectionLayer = createSelectionLayer(world.capacity, displayScale());
+    selectionLayer.setSafeArea(safeArea);
     overlay.addChildAt(selectionLayer.rings, 0);
     renderer.app.stage.addChild(selectionLayer.screen);
   };
@@ -289,7 +289,7 @@ async function main(): Promise<void> {
     for (const slot of Object.values(slots)) slot.removeChildren();
     visuals = buildVisuals(world, settings.quality, renderer, settings.showLanes);
     attachVisuals();
-    swarm = createSwarmLayer(world, visuals.atlas, RENDER.presetDisplayScale[settings.preset]);
+    swarm = createSwarmLayer(world, visuals.atlas, displayScale());
     slots.swarm.addChild(swarm.container);
     // Render once with the new layers so no GPU bind group still references
     // the old textures, then free them.
@@ -328,7 +328,10 @@ async function main(): Promise<void> {
         if (isMatch) {
           if (matchLife.phase === 'ended') break;
           // The guide stays open: it is docked beside the arena, not over it.
-          if (matchLife.phase === 'briefing') matchLife.start();
+          if (matchLife.phase === 'briefing') {
+            if (!hud.confirmPlayerName()) break;
+            matchLife.start();
+          }
         }
         setPauseReason('manual', !pause.manual);
         break;
@@ -634,6 +637,14 @@ async function main(): Promise<void> {
     // Shift the arena right only if the open guide would otherwise cover it.
     const left = leftInsetFor(renderer.camera, hud.guideRight(), GUIDE.gapPx, top, bottom);
     renderer.setInsets(top, bottom, left);
+    const guide = hud.guideRight();
+    safeArea = {
+      x0: guide > 0 ? guide + GUIDE.gapPx : 0,
+      y0: top,
+      x1: window.innerWidth,
+      y1: window.innerHeight - bottom,
+    };
+    selectionLayer.setSafeArea(safeArea);
   }
   const resizeObserver = new ResizeObserver(updateInsets);
   resizeObserver.observe(hudEl);

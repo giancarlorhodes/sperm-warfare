@@ -671,6 +671,30 @@ kbd {
 }
 
 /* ------------------------------------------------- player match (1C.1) */
+.player-name {
+  width: clamp(76px, 9vw, 132px);
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--cyan);
+  border-radius: 4px;
+  color: var(--ink);
+  background: var(--panel-solid);
+  font: inherit;
+}
+.player-name::placeholder {
+  color: #a6ccd5;
+}
+.team-1 .you-badge {
+  background: var(--amber);
+}
+.team .you-badge {
+  max-width: 10em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-transform: none;
+  unicode-bidi: isolate;
+}
 .you-badge {
   margin-left: 6px;
   padding: 0 6px;

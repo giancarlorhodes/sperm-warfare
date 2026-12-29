@@ -5,7 +5,7 @@ import { arrivedCount, createMatch, step, TEAM_BLUE, TEAM_RED } from '../../src/
 
 describe('fairness between the armies', () => {
   it('keeps mirror partners mirrored before the armies meet (60 ticks)', () => {
-    const w = createMatch(buildMatchConfig('small', 'fixed', { perTeam: 200 }), 11);
+    const w = createMatch(buildMatchConfig('reference', 'fixed', { perTeam: 200 }), 11);
     const W = w.arena.width;
     let drift = 0;
     for (let t = 0; t < 60; t++) {
@@ -26,7 +26,7 @@ describe('fairness between the armies', () => {
   });
 
   it('gives both armies the same mean arrival time over 5 seeds (within 5%)', () => {
-    const config = buildMatchConfig('small', 'fixed', { perTeam: 100 });
+    const config = buildMatchConfig('reference', 'fixed', { perTeam: 100 });
     const maxTicks = 80 * config.sim.tickRate;
     for (const seed of [1, 2, 3, 4, 5]) {
       const w = createMatch(config, seed);

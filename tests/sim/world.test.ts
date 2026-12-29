@@ -13,7 +13,7 @@ import {
 } from '../../src/sim';
 
 const SEED = 12345;
-const config = buildMatchConfig();
+const config = buildMatchConfig('reference');
 
 function inRect(world: World, i: number, team: number): boolean {
   const s = world.arena.spawn[team];
@@ -169,8 +169,8 @@ describe('resetMatch', () => {
 
 describe('population presets', () => {
   it.each([
-    ['medium', 5000],
-    ['large', 10000],
+    ['bench5k', 5000],
+    ['bench10k', 10000],
   ] as const)('spawns %s (%i per army) cleanly with scaled sizing', (preset, perTeam) => {
     const cfg: MatchConfig = buildMatchConfig(preset, 'scaled');
     const world = createMatch(cfg, SEED);
@@ -181,12 +181,12 @@ describe('population presets', () => {
   });
 
   it('spawns large (10k per army) with fixed sizing for benchmarks', () => {
-    const world = createMatch(buildMatchConfig('large', 'fixed'), SEED);
+    const world = createMatch(buildMatchConfig('bench10k', 'fixed'), SEED);
     expect(world.capacity).toBe(20000);
   });
 
   it('throws a clear error when the spawn region overlaps an obstacle', () => {
-    const base = buildMatchConfig();
+    const base = buildMatchConfig('reference');
     const bad: MatchConfig = {
       ...base,
       arena: { ...base.arena, blueSpawn: { x0: 1300, y0: 1100, x1: 1320, y1: 1120 } },

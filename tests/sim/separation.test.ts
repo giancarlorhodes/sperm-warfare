@@ -11,7 +11,7 @@ import {
 import { computeSteering } from '../../src/sim/steering';
 import { isolate, mixedBlock, placeUnit } from '../../bench/scenarios';
 
-const tiny = buildMatchConfig('small', 'fixed', { perTeam: 10 });
+const tiny = buildMatchConfig('reference', 'fixed', { perTeam: 10 });
 const K = tiny.racer.separationNeighborCap;
 const CANDIDATE_CAP = tiny.racer.separationCandidateCap;
 
@@ -55,7 +55,7 @@ describe('separation: pairs', () => {
 describe('separation: bounded, fair neighbour sampling', () => {
   // 20 x 20 lattice at 5-unit spacing: ~24 true neighbours per unit (> K = 12)
   // and ~80 units in the 3x3 cells (> candidate cap 64), so both caps bind.
-  const blockConfig = buildMatchConfig('small', 'fixed', { perTeam: 200 });
+  const blockConfig = buildMatchConfig('reference', 'fixed', { perTeam: 200 });
   const block = () => mixedBlock(blockConfig, 5, 10, 20, 5, 2000, 2200);
 
   it('respects the neighbour and candidate caps and returns the nearest first', () => {
@@ -79,7 +79,7 @@ describe('separation: bounded, fair neighbour sampling', () => {
   });
 
   it('is exact (same set as the uncapped query) when no cap binds', () => {
-    const w = createMatch(buildMatchConfig('small', 'fixed', { perTeam: 200 }), 8);
+    const w = createMatch(buildMatchConfig('reference', 'fixed', { perTeam: 200 }), 8);
     rebuildGrid(w);
     const out = new Int32Array(w.capacity);
     const g = w.grid;

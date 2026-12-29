@@ -30,17 +30,19 @@ Open http://localhost:5173. Add `?mode=match` to command the cyan army in a play
 
 Validated; invalid values fall back to the default with one console warning. The address bar is kept in sync with the current settings, so a copied link reproduces the same match.
 
-| Parameter     | Values                                                                                                                      | Default                |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `mode`        | `sim` (watch), `match` (you command Cyan)                                                                                   | `sim`                  |
-| `preset`      | `tactical` (100/army, larger sprites), `small` (1,000/army), `medium` (5,000, experimental), `large` (10,000, experimental) | `small`                |
-| `seed`        | integer `0`..`4294967295`                                                                                                   | `20261221`             |
-| `quality`     | `high`, `low`                                                                                                               | `high`                 |
-| `speed`       | `0.25`, `0.5`, `1`, `2`                                                                                                     | `1` (`0.5` in a match) |
-| `autorestart` | `true`, `false` (ignored in a match)                                                                                        | `true`                 |
-| `debug`       | `lanes`, `stats` (comma-separated)                                                                                          | off                    |
+| Parameter     | Values                                                                                                       | Default                |
+| ------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------- |
+| `mode`        | `sim` (watch), `match` (you command Cyan)                                                                    | `sim`                  |
+| `preset`      | `squad` (10/army), `tactical` (100), `skirmish` (200), `battle` (500); sprites drawn larger at smaller sizes | `tactical`             |
+| `seed`        | integer `0`..`4294967295`                                                                                    | `20261221`             |
+| `quality`     | `high`, `low`                                                                                                | `high`                 |
+| `speed`       | `0.25`, `0.5`, `1`, `2`                                                                                      | `1` (`0.5` in a match) |
+| `autorestart` | `true`, `false` (ignored in a match)                                                                         | `true`                 |
+| `debug`       | `lanes`, `stats` (comma-separated)                                                                           | off                    |
 
-Example: `http://localhost:5173/?preset=small&seed=42&quality=high&speed=1`.
+Example: `http://localhost:5173/?mode=match&preset=squad&seed=42&speed=0.25`.
+
+Older links with `preset=small`, `medium` or `large` (1,000 / 5,000 / 10,000 per army) are no longer playable: they open the default Tactical preset and print a console warning. Those populations remain as internal regression and benchmark populations (`reference`, `bench5k`, `bench10k`) used only by tests and `npm run bench`.
 
 ## Scripts
 

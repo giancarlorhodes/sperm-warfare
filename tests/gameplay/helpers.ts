@@ -20,7 +20,7 @@ export function referenceCamera(): Camera {
 
 export const matchConfig = (perTeam?: number) =>
   buildMatchConfig(
-    'small',
+    'reference',
     'scaled',
     perTeam ? { rules: MATCH_RULES, perTeam } : { rules: MATCH_RULES },
   );

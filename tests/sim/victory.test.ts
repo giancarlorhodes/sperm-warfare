@@ -20,7 +20,7 @@ import {
 } from '../../src/sim';
 import { mirrorPlacements, placeUnit } from '../../bench/scenarios';
 
-const config = buildMatchConfig('small', 'scaled', { rules: MATCH_RULES, perTeam: 40 });
+const config = buildMatchConfig('reference', 'scaled', { rules: MATCH_RULES, perTeam: 40 });
 
 /** Parks every unit far from the egg, at rest, facing down (test setup). */
 function park(w: World): void {
@@ -135,7 +135,7 @@ describe('competitive victory', () => {
   });
 
   it('an untouched default race ends in membrane contact, deterministically', () => {
-    const full = buildMatchConfig('small', 'scaled', { rules: MATCH_RULES });
+    const full = buildMatchConfig('reference', 'scaled', { rules: MATCH_RULES });
     const run = () => {
       const w = createMatch(full, 20261221);
       while (w.match.result === RESULT_NONE && w.tick < 2000) step(w);

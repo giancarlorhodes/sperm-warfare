@@ -6,7 +6,7 @@ import { BattlefieldInput, type BattlefieldFeedback } from '../../src/input/batt
 import { createMatch, resetMatch, step } from '../../src/sim';
 import { referenceCamera } from '../gameplay/helpers';
 
-const config = buildMatchConfig('small', 'scaled', { rules: MATCH_RULES });
+const config = buildMatchConfig('reference', 'scaled', { rules: MATCH_RULES });
 
 function setup() {
   const w = createMatch(config, 5);
@@ -218,4 +218,135 @@ describe('battlefield input: live count after a camera transform change', () => 
     input.refresh(w.tick, c.alpha);
     expect(counts.length).toBe(n);
   });
+});
+
+describe('battlefield input: "T selected (+A)" badge (Phase 1C.1A.2)', () => {
+  type Box = { count: number; added: number | null };
+  function harness(seed = 20261221, preset: Parameters<typeof buildMatchConfig>[0] = 'reference') {
+    const w = createMatch(buildMatchConfig(preset, 'scaled', { rules: MATCH_RULES }), seed);
+    const cam = referenceCamera();
+    const c = new MatchController(w, cam);
+    const boxes: (Box | null)[] = [];
+    const input = new BattlefieldInput(
+      c,
+      { setBox: (b) => boxes.push(b), ping: () => {}, clearPing: () => {} },
+      INPUT.dragThresholdPx,
+    );
+    const sx = (x: number) => cam.worldToScreenX(x);
+    const sy = (y: number) => cam.worldToScreenY(y);
+    const last = () => boxes.at(-1)!;
+    /** Drags a world box; returns the last preview and the selection after release. */
+    const drag = (x0: number, y0: number, x1: number, y1: number, shift: boolean) => {
+      const prior = c.selection.count;
+      input.down(0, sx(x0), sy(y0), shift);
+      input.move(sx(x1), sy(y1));
+      input.refresh(w.tick, c.alpha);
+      const shown = last();
+      input.up(0, sx(x1), sy(y1));
+      return { shown, prior, after: c.selection.count };
+    };
+    return { w, cam, c, input, boxes, sx, sy, last, drag };
+  }
+  const expectExact = (
+    r: { shown: Box | null; prior: number; after: number },
+    additive: boolean,
+  ) => {
+    expect(r.shown!.count).toBe(r.after);
+    expect(r.shown!.added).toBe(additive ? r.after - r.prior : null);
+  };
+
+  it('a plain drag reports the total only (added = null)', () => {
+    const { drag } = harness();
+    const r = drag(1300, 2000, 1720, 2360, false);
+    expectExact(r, false);
+    expect(r.after).toBe(384);
+  });
+
+  it('overlapping additive boxes: T is the union, A the newly added unique swimmers', () => {
+    const B = [600, 1950, 1300, 2380] as const;
+    const alone = harness().drag(...B, false).after; // box B on its own
+    const { drag } = harness();
+    drag(300, 1950, 900, 2380, false);
+    const r = drag(...B, true);
+    expectExact(r, true);
+    expect(r.prior).toBeGreaterThan(0);
+    expect(r.shown!.added).toBeGreaterThan(0);
+    // The overlap is counted once: fewer added than box B selects alone.
+    expect(r.shown!.added).toBeLessThan(alone);
+    expect(r.after).toBe(r.prior + r.shown!.added!);
+  });
+
+  it('an additive box entirely over already-selected swimmers shows (+0)', () => {
+    const { drag } = harness();
+    drag(1300, 2000, 1720, 2360, false);
+    const r = drag(1400, 2100, 1600, 2300, true);
+    expectExact(r, true);
+    expect(r.shown!.added).toBe(0);
+    expect(r.after).toBe(r.prior);
+  });
+
+  it('additive from an empty selection: A = T', () => {
+    const { drag } = harness();
+    const r = drag(1300, 2000, 1720, 2360, true);
+    expectExact(r, true);
+    expect(r.shown!.added).toBe(r.after);
+  });
+
+  it('a stationary additive drag while swimmers move for 60 ticks still equals release', () => {
+    const { w, c, input, sx, sy, last, drag } = harness();
+    drag(300, 1950, 900, 2380, false);
+    const prior = c.selection.count;
+    input.down(0, sx(1300), sy(2000), true);
+    input.move(sx(1720), sy(2360));
+    for (let k = 0; k < 60; k++) {
+      step(w, c.commandsForStep());
+      input.refresh(w.tick, c.alpha);
+    }
+    const shown = last()!;
+    input.up(0, sx(1720), sy(2360));
+    expect(shown.count).toBe(c.selection.count);
+    expect(shown.added).toBe(c.selection.count - prior);
+  });
+
+  it('additive preview after a Guide inset change and a resize while paused equals release', () => {
+    for (const change of ['inset', 'resize'] as const) {
+      const { w, cam, c, input, sx, sy, last, drag } = harness();
+      drag(300, 1950, 900, 2380, false);
+      const prior = c.selection.count;
+      const x0 = sx(1300);
+      const y0 = sy(2000);
+      const x1 = sx(1720);
+      const y1 = sy(2360);
+      input.down(0, x0, y0, true);
+      input.move(x1, y1);
+      input.refresh(w.tick, c.alpha);
+      if (change === 'inset') cam.setLeftInset(324);
+      else cam.setViewport(1500, 900);
+      input.refresh(w.tick, c.alpha);
+      const shown = last()!;
+      input.up(0, x1, y1);
+      expect(shown.count).toBe(c.selection.count);
+      expect(shown.added).toBe(c.selection.count - prior);
+    }
+  });
+
+  it.each(['squad', 'tactical', 'skirmish', 'battle'] as const)(
+    '%s: preview equals release in all four drag directions, plain and additive',
+    (preset) => {
+      const corners: [number, number, number, number][] = [
+        [1100, 1950, 1800, 2400],
+        [1800, 2400, 1100, 1950],
+        [1800, 1950, 1100, 2400],
+        [1100, 2400, 1800, 1950],
+      ];
+      for (const [x0, y0, x1, y1] of corners) {
+        const h = harness(20261221, preset);
+        const plain = h.drag(x0, y0, x1, y1, false);
+        expectExact(plain, false);
+        expect(plain.after).toBeGreaterThan(0);
+        const add = h.drag(300, 1950, 1300, 2400, true);
+        expectExact(add, true);
+      }
+    },
+  );
 });

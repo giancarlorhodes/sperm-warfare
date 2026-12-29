@@ -1,6 +1,6 @@
 import { ARENA } from './arena';
 import { ARRIVAL, type ArrivalConfig } from './arrival';
-import { DEFAULT_PRESET, DEFAULT_SIZING, PRESETS, type PresetName, type Sizing } from './presets';
+import { DEFAULT_SIZING, POPULATIONS, type PopulationName, type Sizing } from './presets';
 import { RACER, RACER_SCALED_KEYS, type RacerConfig } from './racer';
 import { ORDERS, SIM_RULES, type MatchRules, type OrdersConfig } from './rules';
 import { SIM } from './sim';
@@ -16,18 +16,22 @@ export interface MatchConfig {
   readonly racer: RacerConfig;
   readonly sim: typeof SIM;
   readonly perTeam: number;
-  readonly preset: PresetName;
+  readonly preset: PopulationName;
   readonly sizing: Sizing;
   readonly racerScale: number;
 }
 
-/** Builds a match configuration from a preset, applying racerScale when sizing is 'scaled'. */
+/**
+ * Builds a match configuration from a population, applying racerScale when
+ * sizing is 'scaled'. The population is required (Phase 1C.1A.2): historical
+ * regressions name 'reference' explicitly instead of relying on a default.
+ */
 export function buildMatchConfig(
-  preset: PresetName = DEFAULT_PRESET,
+  preset: PopulationName,
   sizing: Sizing = DEFAULT_SIZING,
   overrides: { perTeam?: number; rules?: MatchRules } = {},
 ): MatchConfig {
-  const def = PRESETS[preset];
+  const def = POPULATIONS[preset];
   const scale = sizing === 'scaled' ? def.racerScale : 1;
   const racer = { ...RACER } as { -readonly [K in keyof RacerConfig]: number };
   for (const key of RACER_SCALED_KEYS) racer[key] = RACER[key] * scale;
@@ -47,7 +51,7 @@ export function buildMatchConfig(
 
 export { ARENA } from './arena';
 export { ARRIVAL } from './arrival';
-export { PRESETS } from './presets';
+export { INTERNAL_POPULATIONS, PLAYABLE_PRESETS, POPULATIONS } from './presets';
 export { RACER } from './racer';
 export { MATCH_RULES, ORDERS, SIM_RULES, type MatchRules } from './rules';
 export { LOOP, SIM } from './sim';

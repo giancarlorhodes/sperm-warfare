@@ -17,7 +17,7 @@ import { cpus } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { LANE_CHANNEL, LANE_COUNT } from '../src/config/arena';
 import { buildMatchConfig } from '../src/config';
-import type { PresetName, Sizing } from '../src/config/presets';
+import type { PopulationName, Sizing } from '../src/config/presets';
 import {
   arrivedCount,
   createMatch,
@@ -44,7 +44,7 @@ function pct(sorted: Float64Array, p: number): number {
   return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)];
 }
 
-function runTickBench(scenario: ScenarioName, preset: PresetName, sizing: Sizing): void {
+function runTickBench(scenario: ScenarioName, preset: PopulationName, sizing: Sizing): void {
   const config = buildMatchConfig(preset, sizing);
   const world = buildScenario(scenario, config, SEED);
   for (let t = 0; t < WARMUP; t++) step(world);
@@ -87,7 +87,7 @@ function runTickBench(scenario: ScenarioName, preset: PresetName, sizing: Sizing
 }
 
 function runRouteTiming(): void {
-  const config = buildMatchConfig();
+  const config = buildMatchConfig('reference');
   const world = createMatch(config, SEED);
   const slots = 2 * LANE_COUNT;
   const routeSum = new Float64Array(slots);
@@ -181,7 +181,10 @@ console.log(
 console.log(
   `seed ${SEED}, ${WARMUP} warm-up + ${MEASURED} measured ticks per run (tick = ${(1000 / 30).toFixed(1)} ms budget at 30 Hz)\n`,
 );
-const presets: PresetName[] = quick ? ['small'] : ['tactical', 'small', 'medium', 'large'];
+// The four playable presets, then the internal reference and large-scale benchmark populations.
+const presets: PopulationName[] = quick
+  ? ['reference']
+  : ['squad', 'tactical', 'skirmish', 'battle', 'reference', 'bench5k', 'bench10k'];
 for (const sizing of ['fixed', 'scaled'] as Sizing[]) {
   for (const scenario of ['open', 'bottleneck', 'egg', 'orbit'] as ScenarioName[]) {
     for (const preset of presets) runTickBench(scenario, preset, sizing);

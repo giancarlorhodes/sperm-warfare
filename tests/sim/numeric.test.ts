@@ -14,7 +14,7 @@ function allFinite(w: World): boolean {
 
 describe('numeric stability', () => {
   it('stays finite with unit headings for 1,000 per side over 600 ticks', () => {
-    const w = createMatch(buildMatchConfig('small', 'fixed'), 2026);
+    const w = createMatch(buildMatchConfig('reference', 'fixed'), 2026);
     for (let t = 0; t < 600; t++) {
       step(w);
       if (t % 20 === 0) expect(allFinite(w)).toBe(true);
@@ -27,7 +27,7 @@ describe('numeric stability', () => {
   });
 
   it('handles a unit exactly on its target point (zero seek vector)', () => {
-    const w = createMatch(buildMatchConfig('small', 'fixed', { perTeam: 10 }), 1);
+    const w = createMatch(buildMatchConfig('reference', 'fixed', { perTeam: 10 }), 1);
     isolate(w, [0]);
     const lane = w.arena.lanes[0][LANE_CHANNEL];
     const last = lane.length - 1;
@@ -42,7 +42,7 @@ describe('numeric stability', () => {
   });
 
   it('handles a unit whose forces cancel exactly (keeps its heading)', () => {
-    const w = createMatch(buildMatchConfig('small', 'fixed', { perTeam: 10 }), 2);
+    const w = createMatch(buildMatchConfig('reference', 'fixed', { perTeam: 10 }), 2);
     isolate(w, [0, 1, 2]);
     // Unit 0 between two neighbours on its seek line.
     placeUnit(w, 0, 1200, 2200, 0, -1, LANE_FLANK);
@@ -53,7 +53,7 @@ describe('numeric stability', () => {
   });
 
   it('handles a unit with zero speed and a zero-length desired direction', () => {
-    const w = createMatch(buildMatchConfig('small', 'fixed', { perTeam: 10 }), 3);
+    const w = createMatch(buildMatchConfig('reference', 'fixed', { perTeam: 10 }), 3);
     isolate(w, [0]);
     placeUnit(w, 0, 2000, 2350, 0, 0, LANE_CHANNEL);
     w.headX[0] = 1; // placeUnit normalises (0, 0) to (0, 0); give it a valid heading

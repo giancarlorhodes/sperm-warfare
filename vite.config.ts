@@ -30,5 +30,9 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    // Phase 1C.1A.2 added seeded full-race suites (populations.test.ts), so the
+    // suite is CPU-bound across all workers and a 2-3 s test can exceed the 5 s
+    // default under load. Correctness is unaffected; tests stay deterministic.
+    testTimeout: 20_000,
   },
 }));

@@ -12,7 +12,7 @@ import {
 import { valueNoise1D } from '../../src/sim/noise';
 import { isolate, placeUnit } from '../../bench/scenarios';
 
-const config = buildMatchConfig('small', 'fixed', { perTeam: 200 });
+const config = buildMatchConfig('reference', 'fixed', { perTeam: 200 });
 const racer = config.racer;
 const dt = 1 / config.sim.tickRate;
 
@@ -119,7 +119,7 @@ describe('kinematics over a full run', () => {
 
 describe('turning and acceleration of a single unit', () => {
   it('turns by exactly the per-tick limit when asked to reverse (no snap)', () => {
-    const w = createMatch(buildMatchConfig('small', 'fixed', { perTeam: 10 }), 5);
+    const w = createMatch(buildMatchConfig('reference', 'fixed', { perTeam: 10 }), 5);
     isolate(w, [0]);
     const wp = w.arena.lanes[0][LANE_FLANK][0];
     // Face directly away from the first waypoint.
@@ -131,7 +131,7 @@ describe('turning and acceleration of a single unit', () => {
   });
 
   it('accelerates smoothly from rest', () => {
-    const w = createMatch(buildMatchConfig('small', 'fixed', { perTeam: 10 }), 6);
+    const w = createMatch(buildMatchConfig('reference', 'fixed', { perTeam: 10 }), 6);
     isolate(w, [0]);
     const wp = w.arena.lanes[0][LANE_FLANK][0];
     placeUnit(w, 0, 1200, 2200, wp.x - 1200, wp.y - 2200, LANE_FLANK);

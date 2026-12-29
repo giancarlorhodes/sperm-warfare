@@ -37,7 +37,7 @@ const SCRIPTS: Record<string, Script | null> = {
   },
 };
 
-const config = buildMatchConfig('small', 'scaled', { rules: MATCH_RULES });
+const config = buildMatchConfig('reference', 'scaled', { rules: MATCH_RULES });
 for (const [name, script] of Object.entries(SCRIPTS)) {
   console.log(name);
   for (const seed of SEEDS) {

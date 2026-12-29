@@ -31,7 +31,7 @@ import {
 import { placeUnit } from '../../bench/scenarios';
 import { matchConfig, referenceCamera } from '../gameplay/helpers';
 
-const config = buildMatchConfig('small', 'scaled', { rules: MATCH_RULES, perTeam: 200 });
+const config = buildMatchConfig('reference', 'scaled', { rules: MATCH_RULES, perTeam: 200 });
 
 let seq = 0;
 function move(world: World, ids: number[], x: number, y: number): Command {
@@ -238,7 +238,7 @@ describe('move orders (direct movement)', () => {
 
   it('times out an order that never completes', () => {
     const w = createMatch(
-      buildMatchConfig('small', 'scaled', { rules: MATCH_RULES, perTeam: 50 }),
+      buildMatchConfig('reference', 'scaled', { rules: MATCH_RULES, perTeam: 50 }),
       8,
     );
     const shortTimeout = { ...w.config.orders, orderTimeoutSeconds: 1 };

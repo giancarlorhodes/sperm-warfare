@@ -4,7 +4,11 @@
  * produces a warning. Population can only be chosen through the fixed
  * presets, so a URL can never request an unbounded allocation.
  *
- *   ?preset=tactical|small|medium|large   population per army (100 / 1k / 5k / 10k)
+ *   ?preset=squad|tactical|skirmish|battle   population per army (10 / 100 / 200 / 500).
+ *                                Internal regression / benchmark populations are
+ *                                never accepted. Pre-1C.1A.2 keys (small, medium,
+ *                                large) are not reinterpreted: they fall back to
+ *                                the default with a warning.
  *   ?seed=0..4294967295          decimal digits only
  *   ?quality=high|low
  *   ?speed=0.25|0.5|1|2
@@ -12,8 +16,15 @@
  *   ?autorestart=true|false     (simulation mode only)
  *   ?mode=sim|match              autonomous simulation (default) or player match
  */
-import { DEFAULT_SPEED, MAX_SEED, PLAYBACK_SPEEDS, type PlaybackSpeed } from './demo';
-import { DEFAULT_PRESET, PRESETS, type PresetName } from './presets';
+import { MAX_SEED, PLAYBACK_SPEEDS, type PlaybackSpeed } from './demo';
+import {
+  DEFAULT_PRESET,
+  isPresetName,
+  LEGACY_PRESETS,
+  PLAYABLE_PRESETS,
+  PRESET_NAMES,
+  type PresetName,
+} from './presets';
 import type { RenderQualityName } from './render';
 
 export type AppMode = 'simulation' | 'match';
@@ -24,7 +35,8 @@ export interface UrlOptions {
   /** null = use the default seed. */
   seed: number | null;
   quality: RenderQualityName | null;
-  speed: PlaybackSpeed;
+  /** null = the mode's default speed (simulation 1x, match 0.5x). */
+  speed: PlaybackSpeed | null;
   showLanes: boolean;
   showStats: boolean;
   autoRestart: boolean | null;
@@ -44,7 +56,7 @@ export function defaultUrlOptions(): UrlOptions {
     preset: DEFAULT_PRESET,
     seed: null,
     quality: null,
-    speed: DEFAULT_SPEED,
+    speed: null,
     showLanes: false,
     showStats: false,
     autoRestart: null,
@@ -79,8 +91,16 @@ export function parseUrlOptions(search: string): ParsedUrl {
 
   const preset = params.get('preset');
   if (preset !== null) {
-    if (Object.hasOwn(PRESETS, preset)) options.preset = preset as PresetName;
-    else reject('preset', preset, Object.keys(PRESETS).join(' | '));
+    const choices = Object.keys(PLAYABLE_PRESETS).join(' | ');
+    if (isPresetName(preset)) options.preset = preset;
+    else if (Object.hasOwn(LEGACY_PRESETS, preset)) {
+      const n = LEGACY_PRESETS[preset]!.toLocaleString('en-US');
+      const d = PLAYABLE_PRESETS[DEFAULT_PRESET].perTeam;
+      warnings.push(
+        `preset=${preset} (${n} per army) is no longer playable; using ${DEFAULT_PRESET} ` +
+          `(${PRESET_NAMES[DEFAULT_PRESET]}, ${d} per army). Choose ${choices}.`,
+      );
+    } else reject('preset', preset, choices);
   }
 
   const seed = params.get('seed');
@@ -133,7 +153,9 @@ export function buildUrlSearch(options: UrlOptions, defaults: UrlOptions): strin
   if (options.quality !== null && options.quality !== defaults.quality) {
     p.set('quality', options.quality);
   }
-  if (options.speed !== defaults.speed) p.set('speed', String(options.speed));
+  if (options.speed !== null && options.speed !== defaults.speed) {
+    p.set('speed', String(options.speed));
+  }
   const debug = [options.showLanes ? 'lanes' : '', options.showStats ? 'stats' : '']
     .filter(Boolean)
     .join(',');

@@ -12,7 +12,7 @@ import {
 } from '../../src/sim';
 import { isolate, placeUnit } from '../../bench/scenarios';
 
-const tiny = buildMatchConfig('small', 'fixed', { perTeam: 10 });
+const tiny = buildMatchConfig('reference', 'fixed', { perTeam: 10 });
 
 function singleUnit(seed: number) {
   const w = createMatch(tiny, seed);
@@ -74,7 +74,7 @@ describe('waypoint navigation', () => {
 });
 
 describe('full race to the egg (orbit bands with absorption overflow)', () => {
-  const config = buildMatchConfig('small', 'fixed', { perTeam: 150 });
+  const config = buildMatchConfig('reference', 'fixed', { perTeam: 150 });
   const w = createMatch(config, 6);
   const maxTicks = 60 * config.sim.tickRate;
   let ticks = 0;

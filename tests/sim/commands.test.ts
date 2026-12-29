@@ -24,7 +24,7 @@ import {
   type World,
 } from '../../src/sim';
 
-const config = buildMatchConfig('small', 'scaled', { rules: MATCH_RULES, perTeam: 150 });
+const config = buildMatchConfig('reference', 'scaled', { rules: MATCH_RULES, perTeam: 150 });
 
 let seq = 0;
 function cmd(
@@ -109,7 +109,7 @@ describe('commands', () => {
   });
 
   it('are rejected entirely in simulation (demo) mode', () => {
-    const w = createMatch(buildMatchConfig('small', 'scaled', { perTeam: 150 }), 3);
+    const w = createMatch(buildMatchConfig('reference', 'scaled', { perTeam: 150 }), 3);
     step(w, [cmd(w, CMD_MOVE, [0])]);
     expect(w.orders.order[0]).toBe(ORDER_NONE);
     expect(w.orders.commandsRejected).toBe(1);

@@ -77,11 +77,13 @@ export const RENDER = {
   arenaBorderAlpha: 0.45,
 
   /**
-   * Extra sprite scale per population preset (rendering only: collision radii,
-   * selection and victory use the unchanged simulation sizes). Larger sprites
-   * make individual swimmers easier to follow in the 100-per-army preset.
+   * Extra sprite scale per playable preset (rendering only: collision radii,
+   * victory and box selection use the unchanged simulation sizes; the click
+   * tolerance grows with the drawn head, see INPUT.pick). Smaller armies are
+   * drawn larger so individual swimmers are easy to follow. Internal
+   * reference / benchmark populations are drawn at 1.
    */
-  presetDisplayScale: { tactical: 1.5, small: 1, medium: 1, large: 1 },
+  presetDisplayScale: { squad: 2, tactical: 1.5, skirmish: 1.35, battle: 1.15 },
 
   /** Team colours as numbers (lane guides, UI). Must match swimmer.palette[team].body. */
   teamColors: [0x39e6ff, 0xffc65a],

@@ -16,7 +16,7 @@ import {
 } from '../../src/sim';
 import { placeUnit } from '../../bench/scenarios';
 
-const config = buildMatchConfig('small', 'scaled', { rules: MATCH_RULES });
+const config = buildMatchConfig('reference', 'scaled', { rules: MATCH_RULES });
 
 /** Brute force: the swimming unit of `team` with the smallest distance (ties: lower ID). */
 function bruteNearest(w: World, team: number): number {

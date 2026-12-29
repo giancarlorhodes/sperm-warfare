@@ -11,14 +11,14 @@
       body {
         margin: 0 auto;
         padding: 24px;
-        max-width: 880px;
+        max-width: 1080px;
         background: #f2f6f6;
         color: #153543;
         font: 16px/1.5 system-ui;
       }
       header,
       section {
-        padding: 22px;
+        padding: 18px 22px;
         margin: 14px 0;
         border-radius: 14px;
         background: white;
@@ -44,90 +44,30 @@
       h2 {
         font-size: 20px;
       }
-      article {
-        border-top: 1px solid #dae4e6;
-        padding: 10px 0;
-        break-inside: avoid;
-      }
-      strong {
-        color: #00615f;
-      }
-      b.grade {
-        display: inline-block;
-        text-align: center;
-        min-width: 36px;
-        background: #cef3e9;
-        border-radius: 6px;
-        padding: 3px 7px;
-        margin-right: 12px;
-      }
-      b.D,
-      b.F {
-        background: #ffdacb;
-        color: #86310f;
-      }
-      b.Untested {
-        background: #ebeff1;
-        color: #455761;
-      }
-      blockquote {
-        margin: 8px 0;
-        padding-left: 12px;
-        border-left: 3px solid #e1a857;
-      }
-      label {
-        display: block;
-        font-weight: 600;
-        margin-top: 12px;
-      }
-      input,
-      textarea,
-      select,
-      button {
-        font: inherit;
-        border: 1px solid #78939a;
-        border-radius: 7px;
-        padding: 9px;
-        max-width: 100%;
-        background: white;
-        color: inherit;
-      }
-      textarea,
-      input {
-        display: block;
+      table {
         width: 100%;
-        font-weight: 400;
+        border-collapse: collapse;
+        font-size: 14px;
       }
-      textarea {
-        min-height: 72px;
+      th,
+      td {
+        text-align: left;
+        padding: 6px 8px;
+        border-top: 1px solid #dae4e6;
+        vertical-align: top;
       }
-      select {
-        float: right;
-        margin-left: 10px;
+      th {
+        background: #eef6f5;
       }
-      button {
-        cursor: pointer;
-        background: #08605b;
-        color: white;
-        font-weight: 700;
-      }
-      footer {
-        position: sticky;
-        bottom: 0;
-        background: #e1efed;
-        padding: 14px;
-        border-radius: 12px;
-      }
-      output {
-        display: block;
-        font-weight: bold;
-      }
-      pre {
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
+      .note {
+        color: #4b6670;
       }
       a {
         color: #096060;
+      }
+      :focus-visible {
+        outline: 3px solid #e1a857;
+        outline-offset: 2px;
       }
       @media print {
         body {
@@ -139,12 +79,6 @@
           background: white;
           color: black;
         }
-        footer {
-          position: static;
-        }
-        button {
-          display: none;
-        }
       }
     </style>
   </head>
@@ -153,16 +87,117 @@
       <small>SPERM WARFARE</small>
       <h1>Human playtest history</h1>
     </header>
+
     <section>
-      <h2><a href="Quick-Retest.html">Start a short offline retest</a></h2>
-      Choose Save completed HTML. Move the downloaded copy here to keep it with earlier reviews.
-      Each copy includes its scores and notes. Check for private details before publishing.
+      <h2>Tools</h2>
+      <p>
+        <a href="Quick-Retest.html">Start a quick playtest</a>: play a few matches, grade, then
+        <b>Save completed HTML</b>. Move the downloaded file into
+        <code>tests_user_acceptance/</code>. See <a href="README.md">README.md</a> for the workflow.
+      </p>
     </section>
+
     <section>
-      <h2>
-        <a href="2026-12-28T13-41-11Z_1C.1-A_62d684a.html">01 · 26 Dec 2026 · Checkpoint A</a>
-      </h2>
-      62d684a · 30/42 required checks · Controls A · Experience D · Fix and retest A
+      <h2>Public reports</h2>
+      <table id="public">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Play date</th>
+            <th>Checkpoint</th>
+            <th>Build (recorded)</th>
+            <th>Population (recorded)</th>
+            <th>Experience</th>
+            <th>Selection</th>
+            <th>Tactical Engagement</th>
+            <th>Decision</th>
+            <th>Report</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>01</td>
+            <td>26 Dec 2026</td>
+            <td>1C.1-A</td>
+            <td>62d684a</td>
+            <td>not recorded</td>
+            <td>1.43 D</td>
+            <td>A (functional checks)</td>
+            <td>0.33 / 4 (3 of 3)</td>
+            <td>Fix and retest A</td>
+            <td>
+              <a href="2026-12-28T13-41-11Z_1C.1-A_62d684a.html">HTML</a> ·
+              <a href="Sperm-Warfare-A-2026-12-28.md">Markdown</a>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="note">
+        Experience: average of the seven player-experience grades (A=4 … F=0), nearest letter with
+        exact .50 ties going down. Tactical Engagement (Agency, Strategy, Replay appeal) is a
+        diagnostic, not part of the historical average.
+      </p>
     </section>
+
+    <section>
+      <h2>Local submissions (not in the public repository)</h2>
+      <div id="local"><p class="note">No local submissions on this computer.</p></div>
+      <p class="note">
+        Listed from the optional, untracked <code>local-reviews.js</code>. Publishing a review is
+        the tester's decision: see README.md.
+      </p>
+    </section>
+
+    <script src="local-reviews.js"></script>
+    <script>
+      (function () {
+        var rows = window.LOCAL_REVIEWS;
+        if (!Array.isArray(rows) || rows.length === 0) return;
+        var cols = [
+          'id',
+          'date',
+          'checkpoint',
+          'build',
+          'population',
+          'experience',
+          'selection',
+          'tactical',
+          'decision',
+        ];
+        var heads = [
+          'ID',
+          'Play date',
+          'Checkpoint',
+          'Build (recorded)',
+          'Population (recorded)',
+          'Experience',
+          'Selection',
+          'Tactical Engagement',
+          'Decision',
+          'Report',
+        ];
+        var table = document.createElement('table');
+        var head = table.createTHead().insertRow();
+        heads.forEach(function (h) {
+          var th = document.createElement('th');
+          th.textContent = h;
+          head.appendChild(th);
+        });
+        var body = table.createTBody();
+        rows.forEach(function (r) {
+          var tr = body.insertRow();
+          cols.forEach(function (c) {
+            tr.insertCell().textContent = r[c] === undefined ? '' : String(r[c]);
+          });
+          var a = document.createElement('a');
+          a.href = encodeURI(String(r.file || ''));
+          a.textContent = 'HTML';
+          tr.insertCell().appendChild(a);
+        });
+        var host = document.getElementById('local');
+        host.textContent = '';
+        host.appendChild(table);
+      })();
+    </script>
   </body>
 </html>

@@ -24,7 +24,8 @@ describe('mode URL parameter', () => {
   it('round-trips through the canonical query string', () => {
     const o = { ...defaultUrlOptions(), mode: 'match' as const };
     expect(buildUrlSearch(o, defaultUrlOptions())).toBe('?mode=match');
-    expect(settingsToSearch(defaultSettings(), 'match')).toBe('?mode=match');
+    // Phase 1C.1A.2: each mode is compared with its own defaults (match: 0.5x).
+    expect(settingsToSearch(defaultSettings('match'), 'match')).toBe('?mode=match');
     expect(settingsToSearch(defaultSettings())).toBe('');
   });
 });

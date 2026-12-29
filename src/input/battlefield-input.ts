@@ -19,8 +19,22 @@ import { PointerGesture } from './pointer';
 
 /** Transient battlefield visuals the input drives (implemented by the render layers). */
 export interface BattlefieldFeedback {
-  /** Drag box (screen px) with the live count a release would select, or null to hide it. */
-  setBox(box: { x0: number; y0: number; x1: number; y1: number; count: number } | null): void;
+  /**
+   * Drag box (screen px; (x1, y1) is the pointer corner) with the live count a
+   * release would select (`count`, the total after release) and, for a
+   * Shift-additive drag, `added` = newly added unique swimmers (else null).
+   * Null hides the box.
+   */
+  setBox(
+    box: {
+      x0: number;
+      y0: number;
+      x1: number;
+      y1: number;
+      count: number;
+      added: number | null;
+    } | null,
+  ): void;
   ping(x: number, y: number, valid: boolean): void;
   clearPing(): void;
 }
@@ -91,8 +105,11 @@ export class BattlefieldInput {
 
   private preview(): void {
     const b = this.gesture.box;
-    const count = this.controller.previewBox(b.x0, b.y0, b.x1, b.y1, this.gesture.additive);
-    this.feedback.setBox({ ...b, count });
+    const additive = this.gesture.additive;
+    const count = this.controller.previewBox(b.x0, b.y0, b.x1, b.y1, additive);
+    // Additive: the total after release minus what is already selected (no extra scan).
+    const added = additive ? count - this.controller.selection.count : null;
+    this.feedback.setBox({ ...b, count, added });
   }
 
   /** Returns true if the release changed the selection or issued an order. */

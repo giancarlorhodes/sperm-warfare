@@ -3,7 +3,7 @@ import { buildMatchConfig } from '../../src/config';
 import { createMatch, queryRadius, rebuildGrid, STATE_ABSORBED, type World } from '../../src/sim';
 import { createRng, nextFloat, range } from '../../src/sim/rng';
 
-const config = buildMatchConfig('small', 'fixed', { perTeam: 400 });
+const config = buildMatchConfig('reference', 'fixed', { perTeam: 400 });
 
 /** Scatters units over the arena, including exact edges and a crowded cell; absorbs a few. */
 function scattered(seed: number): World {

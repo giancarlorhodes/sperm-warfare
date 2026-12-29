@@ -4,6 +4,7 @@
  * apply/cancel rules are unit-tested without a DOM.
  */
 import { DEFAULT_SPEED, DEMO, type PlaybackSpeed } from '../config/demo';
+import { INPUT } from '../config/input';
 import { DEFAULT_PRESET, type PresetName } from '../config/presets';
 import { RENDER, type RenderQualityName } from '../config/render';
 import { SIM } from '../config/sim';
@@ -21,11 +22,17 @@ export interface DemoSettings {
   readonly showNearest: boolean;
 }
 
-export function defaultSettings(): DemoSettings {
+/** Default playback speed per mode: a player match starts slower (INPUT.matchSpeed). */
+export function defaultSpeed(mode: AppMode): PlaybackSpeed {
+  return mode === 'match' ? (INPUT.matchSpeed as PlaybackSpeed) : DEFAULT_SPEED;
+}
+
+/** Defaults for a mode (Restore Defaults): Tactical in both modes; match 0.5x, simulation 1x. */
+export function defaultSettings(mode: AppMode = 'simulation'): DemoSettings {
   return {
     preset: DEFAULT_PRESET,
     quality: RENDER.quality,
-    speed: DEFAULT_SPEED,
+    speed: defaultSpeed(mode),
     autoRestart: DEMO.autoRestart,
     seed: SIM.defaultSeed,
     showLanes: RENDER.debug.showLanes,
@@ -36,11 +43,11 @@ export function defaultSettings(): DemoSettings {
 
 /** Initial settings from validated URL options (missing values use the defaults). */
 export function settingsFromUrl(url: UrlOptions): DemoSettings {
-  const d = defaultSettings();
+  const d = defaultSettings(url.mode);
   return {
     preset: url.preset,
     quality: url.quality ?? d.quality,
-    speed: url.speed,
+    speed: url.speed ?? d.speed,
     autoRestart: url.autoRestart ?? d.autoRestart,
     seed: url.seed ?? d.seed,
     showLanes: url.showLanes,
@@ -74,7 +81,7 @@ export const RESTARTING_SETTINGS: readonly (keyof DemoSettings)[] = ['preset', '
 
 /** Shareable query string for the current settings (defaults omitted). */
 export function settingsToSearch(s: DemoSettings, mode: AppMode = 'simulation'): string {
-  const d = defaultSettings();
+  const d = defaultSettings(mode);
   const toUrl = (x: DemoSettings, m: AppMode): UrlOptions => ({
     mode: m,
     preset: x.preset,

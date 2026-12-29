@@ -4,7 +4,7 @@ import { RENDER } from '../../src/config/render';
 import { createMatch, hashWorld, step } from '../../src/sim';
 
 function run300(): number {
-  const config = buildMatchConfig();
+  const config = buildMatchConfig('reference');
   const w = createMatch(config, config.sim.defaultSeed);
   for (let t = 0; t < 300; t++) step(w);
   return hashWorld(w);
@@ -31,7 +31,7 @@ describe('simulation is independent of rendering settings', () => {
   });
 
   it('does not put any rendering values into the match configuration', () => {
-    const keys = Object.keys(buildMatchConfig());
+    const keys = Object.keys(buildMatchConfig('reference'));
     // 'arrival' (1B.4) is simulation config: the demonstration orbit bands.
     // 'rules' and 'orders' (1C.1) are simulation config: match policy and Move orders.
     expect(keys.sort()).toEqual(

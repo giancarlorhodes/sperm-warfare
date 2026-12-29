@@ -11,9 +11,9 @@ import { SIM } from '../../src/config/sim';
 import { parseUrlOptions } from '../../src/config/url';
 
 describe('settings defaults', () => {
-  it('default to 1,000 per army, HIGH, 1x, auto-restart on, the default seed, overlays off', () => {
+  it('default to Tactical (100 per army), HIGH, 1x, auto-restart on, the default seed, overlays off', () => {
     expect(defaultSettings()).toEqual({
-      preset: 'small',
+      preset: 'tactical',
       quality: 'high',
       speed: 1,
       autoRestart: true,
@@ -26,11 +26,11 @@ describe('settings defaults', () => {
 
   it('build from validated URL options', () => {
     const s = settingsFromUrl(
-      parseUrlOptions('?preset=large&seed=42&quality=low&speed=0.5&autorestart=false&debug=lanes')
+      parseUrlOptions('?preset=battle&seed=42&quality=low&speed=0.5&autorestart=false&debug=lanes')
         .options,
     );
     expect(s).toEqual({
-      preset: 'large',
+      preset: 'battle',
       quality: 'low',
       speed: 0.5,
       autoRestart: false,
@@ -56,7 +56,7 @@ describe('applying and cancelling settings', () => {
   });
 
   it('a population change rebuilds the world and restarts', () => {
-    const c = diffSettings(cur, { ...cur, preset: 'medium' });
+    const c = diffSettings(cur, { ...cur, preset: 'skirmish' });
     expect(c.rebuildPopulation).toBe(true);
     expect(c.restart).toBe(true);
   });
@@ -99,7 +99,7 @@ describe('shareable URL', () => {
   it('round-trips every setting through the validated parser', () => {
     const s = {
       ...defaultSettings(),
-      preset: 'medium' as const,
+      preset: 'skirmish' as const,
       seed: 4294967295,
       quality: 'low' as const,
       speed: 0.25 as const,

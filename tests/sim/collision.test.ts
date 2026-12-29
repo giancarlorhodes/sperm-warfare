@@ -13,7 +13,7 @@ import { integrate } from '../../src/sim/integrate';
 import { createRng, range } from '../../src/sim/rng';
 import { bottleneckScenario, isolate, placeUnit } from '../../bench/scenarios';
 
-const tiny = buildMatchConfig('small', 'fixed', { perTeam: 10 });
+const tiny = buildMatchConfig('reference', 'fixed', { perTeam: 10 });
 const R = tiny.racer.radius;
 const out = new Float64Array(2);
 
@@ -31,7 +31,7 @@ function assertInvariant(w: World): void {
 
 describe('collision invariant in play', () => {
   it('holds every tick in the channel bottleneck with zero fallbacks', () => {
-    const w = bottleneckScenario(buildMatchConfig('small', 'fixed', { perTeam: 300 }), 7);
+    const w = bottleneckScenario(buildMatchConfig('reference', 'fixed', { perTeam: 300 }), 7);
     assertInvariant(w);
     for (let t = 0; t < 450; t++) {
       step(w);

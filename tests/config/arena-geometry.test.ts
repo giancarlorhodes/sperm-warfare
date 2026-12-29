@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LANE_CHANNEL, LANE_COUNT, LANE_FLANK } from '../../src/config/arena';
-import { buildMatchConfig, PRESETS } from '../../src/config';
+import { buildMatchConfig, INTERNAL_POPULATIONS } from '../../src/config';
 import {
   buildArena,
   isClear,
@@ -11,7 +11,7 @@ import {
   TEAM_RED,
 } from '../../src/sim';
 
-const config = buildMatchConfig();
+const config = buildMatchConfig('reference');
 const arena = buildArena(config.arena);
 const W = arena.width;
 
@@ -209,16 +209,19 @@ describe('clearance', () => {
 });
 
 describe('presets', () => {
-  it('provides 1k / 5k / 10k per army', () => {
-    expect([PRESETS.small.perTeam, PRESETS.medium.perTeam, PRESETS.large.perTeam]).toEqual([
+  it('keeps the internal 1k reference and 5k / 10k benchmark populations', () => {
+    const P = INTERNAL_POPULATIONS;
+    expect([P.reference.perTeam, P.bench5k.perTeam, P.bench10k.perTeam]).toEqual([
       1000, 5000, 10000,
     ]);
   });
 
   it('scales racer dimensions only in scaled sizing', () => {
-    const scaled = buildMatchConfig('large', 'scaled');
-    const fixed = buildMatchConfig('large', 'fixed');
-    expect(scaled.racer.radius).toBeCloseTo(config.racer.radius * PRESETS.large.racerScale);
+    const scaled = buildMatchConfig('bench10k', 'scaled');
+    const fixed = buildMatchConfig('bench10k', 'fixed');
+    expect(scaled.racer.radius).toBeCloseTo(
+      config.racer.radius * INTERNAL_POPULATIONS.bench10k.racerScale,
+    );
     expect(fixed.racer.radius).toBe(config.racer.radius);
     expect(fixed.perTeam).toBe(10000);
   });

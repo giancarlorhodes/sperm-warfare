@@ -15,7 +15,7 @@ import {
 import { placeUnit } from '../../bench/scenarios';
 import { referenceCamera } from '../gameplay/helpers';
 
-const full = buildMatchConfig('small', 'scaled', { rules: MATCH_RULES });
+const full = buildMatchConfig('reference', 'scaled', { rules: MATCH_RULES });
 
 function setup(seed = 3): { w: World; c: MatchController } {
   const w = createMatch(full, seed);
@@ -180,7 +180,7 @@ describe('match controller', () => {
   });
 
   it('accepts no orders in simulation mode', () => {
-    const w = createMatch(buildMatchConfig(), 1);
+    const w = createMatch(buildMatchConfig('reference'), 1);
     const c = new MatchController(w, referenceCamera());
     c.selectAll();
     expect(c.selection.count).toBe(0);

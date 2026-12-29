@@ -317,6 +317,56 @@ Response to Human Playtest 01 (controls A; experience D: clarity, readability, a
   - `GUIDE.gapPx`;
   - `RENDER.presetDisplayScale`.
 
+### Tactical preparation (Phase 1C.1A.2)
+
+Response to Human Playtests 02A/02B (clarity, readability and responsiveness A; selection visibility D; agency, strategy and replay D/F). **No simulation change.** The simulation never reads `config.preset`, so renaming populations cannot change a hash.
+
+- **Populations** (`src/config/presets.ts`):
+  - Playable (Settings, URL, Restore Defaults, HUD, playtest form): `squad` 10, `tactical` 100 (default in both modes), `skirmish` 200, `battle` 500 per army, all at `racerScale` 1.
+  - Internal (tests and `npm run bench` only): `reference` 1,000 (the historical regression population, identical numbers to the old `small`), `bench5k` 5,000 @ 0.6 and `bench10k` 10,000 @ 0.45.
+  - `buildMatchConfig(population, …)` has no default, so no test can silently move from 1,000 to 100. Pins, G1–G3 (418/410/418) and the camera regressions (456/191) run at explicit `reference`.
+  - Legacy `?preset=small|medium|large` is never reinterpreted: it falls back to tactical with a console warning. Numbers and internal keys are rejected.
+- **Display scale** (`RENDER.presetDisplayScale`, render only): squad 2.0, tactical 1.5, skirmish 1.35, battle 1.15. Selection ring radii are multiplied by it.
+- **Click tolerance** (`pickTolerancePx` in `input/selection.ts`, `INPUT.pick`): `clamp(basePx + radius·scale + max(0, ds − 1)·headHalf·scale, minPx, maxPx)`, with `headHalf = length · visualScale · headLength / 2` (5.35 wu). It grows with the **drawn head** only, so clicking a tail or nearby water still deselects. At the 1600×900 fit (0.307 px/wu): reference 10.5 px (unchanged), battle 10.8, skirmish 11.1, tactical 11.3, squad **12.18 px**. `maxPx` 14 bites only at extreme zoom. `minPx` 8 is a defensive floor (unreachable while `basePx` 9 > 8). The box predicate stays the head point.
+- **Feasibility per playable population** (real controller → queue → `step()`, all commands at tick 0, seeds 20261221 / 1 / 2 / 3; result@tick, selection size in brackets; `tests/gameplay/populations.test.ts` asserts the robust parts):
+
+  | Per army | untouched             | corner cut                              | all to far flank | single swimmer            |
+  | -------- | --------------------- | --------------------------------------- | ---------------- | ------------------------- |
+  | 10       | DRAW ×4               | WIN 489(3) 463(4) 453(5) 445(5)         | LOSS ×4          | DRAW, WIN, **LOSS**, DRAW |
+  | 100      | DRAW ×4               | WIN 421(41) 414(37) 417(38) 393(41)     | LOSS ×4          | DRAW, DRAW, WIN, DRAW     |
+  | 200      | DRAW ×4               | WIN 401(82) 396(75) 412(81) 407(72)     | LOSS ×4          | DRAW ×4                   |
+  | 500      | **LOSS 410**, DRAW ×3 | WIN 390(190) 408(191) 404(184) 408(201) | LOSS ×4          | LOSS 410, DRAW ×3         |
+
+  The race can be influenced at every size, but by the **same single dominant move**; the population changes legibility, not strategy. Ordering one swimmer is unreliable.
+
+- **Known issue (D7, not fixed):** at 500 per army the untouched default seed 20261221 is an Amber win (tick 410), the same crowd asymmetry as 1,000-per-army seed 1 (Float32 mirror drift amplified by contact; see Simulation approximations). Fixing it would be a simulation change.
+- **Playback** supports 0.25×, 0.5×, 1× and 2×. Tests check represented time against elapsed time scaled by speed.
+- **Selection** (`render/selection-layer.ts`, `render/selection-style.ts`, `MARKERS`, `SELECT_ACCENT`):
+  - One meaning per colour: **green `#4dff88` = selected**, cyan = ordered (pips, lines), team colours = chevrons, gold = winner.
+  - Drag box: 1 px dark edge, 2 px white outer border, 1.5 px green inner border, 5% green fill, 8 px green corner brackets. One `Graphics`, redrawn only when the box changes.
+  - Rings: a 64 px texture (green halo, dark outline, white ring), tier radius × display scale (a single Squad swimmer: 16 px). Still one `ParticleContainer`.
+  - Badge: "N selected"; with Shift "T selected (+A)", where T = `countAfterBox(additive)` (the total after release) and A = T − current count (newly added unique swimmers; the selection is a mask, so nothing counts twice). No extra scan. Dark `roundRect` with a green outline, placed by the pure `badgePlacement` outside the pointer corner, flipped and clamped to the safe area (viewport minus the HUD bars and the open guide, set by `selectionLayer.setSafeArea()` from `updateInsets()`). Redrawn only when the box, text or safe area change.
+- **Playtest archive** (`tests_user_acceptance/`): `Quick-Retest.html` keeps its pure logic in `<script id="retest-logic">` (tested by evaluating that script alone). `index.html` has three tiers: tools, public reports (static links to tracked files only) and local submissions from an optional, git-ignored `local-reviews.js`.
+
+#### Specialist roles: minimum architecture (assessment only, 1C.1A.3–5; nothing implemented)
+
+- **Blocker.**
+  - State: `role: Uint8Array` (0 = RACER, so zero-init keeps today's behaviour) and a per-unit `radius: Float32Array` from config.
+  - Hashing: a separate `hashRoles`, like `hashOrders`; adding roles to `hashWorld` would move the pins.
+  - Grid: the neighbour search and cell size must use the **maximum** role radius.
+  - Morph: grow the radius over N ticks. Collision pushes neighbours out, and tissue/wall/egg projection runs each tick. With no room, the morph is rejected and counted as INVALID.
+  - Hold: `ORDER_HOLD` (slot = current position) with higher displacement resistance (mass per role).
+  - Victory: `checkVictory` filters `role === RACER`; "no racers left" needs a rule (loss or draw).
+  - Selection/commands: role filters; per-team role counts maintained like `activeMoves`.
+  - Rendering: one atlas frame per role.
+  - Assumptions to revisit: every unit is a Racer (victory, autonomy, lanes, HUD "Swimming").
+- **Single-use Destroyer.**
+  - State: `target: Int32Array` (−1), elimination reasons, per-team elimination counts.
+  - Resolution: a separate combat pass **after integration and before `checkVictory`**. Collect attacker→target contacts into a preallocated buffer, then resolve them **simultaneously** as one matching, not a sequential cascade. A target falls to at most one attacker (by contact distance, then a tick-seeded hash, never ID or team order). A consumed attacker resolves at most one elimination per tick, including conflicting mutual attacks (A→B while B→C) and same-tick chains. Mutual Destroyer contact eliminates both. Eliminated units are flagged dead, never compacted.
+  - Targeting: manual (right-click an enemy) and deterministic auto-acquire (nearest eligible, hash tie-break); retarget when the target dies. No friendly fire. Combat state goes into `hashRoles`/`hashCombat`; replay is unchanged (tick-stamped commands).
+- **Keyboard.** `D` toggles developer stats today but is the natural Destroyer morph key. Recommendation: **Backquote (`)** for stats (no browser or OS default; F3 is Find, F12 devtools), and the Settings checkbox stays. **`D`is unchanged** until the human approves.`B`and`H` stay unbound.
+- **Questions for human decision (later phases):** morph timing (recommend about 1 s simulated, moving while morphing); a minimum of one Racer per team (recommend enforced); a specialist cap (recommend configurable, about 30% of the army); loss or draw when no Racers remain; whether a Destroyer is cancellable before contact and can target Destroyers; combat before or after egg contact on the same tick; anti-lockdown limits for Blockers (Hold duration or channel width); simultaneous attack chains; targeting eligibility. Adaptive Amber (1C.1A.5) would be an `src/ai/` module on tick intervals, emitting commands through the same queue, with no hidden information or bonuses.
+
 ### Simulation approximations
 
 Any approximation that changes individual behavior must be listed here, with its config key.

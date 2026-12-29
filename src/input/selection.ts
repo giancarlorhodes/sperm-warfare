@@ -9,6 +9,8 @@
  * query) and can never be truncated, so all units are always selectable. At
  * tick 0 and while paused the displayed position is exact.
  */
+import { INPUT } from '../config/input';
+import { RENDER } from '../config/render';
 import { STATE_SWIMMING, type World } from '../sim';
 
 /** True if unit i may be selected by `team` (friendly, alive, still swimming). */
@@ -23,6 +25,22 @@ export function displayedX(world: World, i: number, alpha: number): number {
 
 export function displayedY(world: World, i: number, alpha: number): number {
   return world.prevY[i] + (world.posY[i] - world.prevY[i]) * alpha;
+}
+
+/**
+ * Click tolerance in screen px (INPUT.pick): base + body radius + the extra
+ * drawn head half-length of an enlarged preset sprite, clamped to [min, max].
+ * `scale` is the camera's px per world unit.
+ */
+export function pickTolerancePx(
+  scale: number,
+  racer: { readonly radius: number; readonly length: number },
+  displayScale: number,
+): number {
+  const headHalf = (racer.length * RENDER.swimmer.visualScale * RENDER.swimmer.headLength) / 2;
+  const px =
+    INPUT.pick.basePx + racer.radius * scale + Math.max(0, displayScale - 1) * headHalf * scale;
+  return Math.min(INPUT.pick.maxPx, Math.max(INPUT.pick.minPx, px));
 }
 
 /**

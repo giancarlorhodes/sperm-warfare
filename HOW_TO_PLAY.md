@@ -24,7 +24,7 @@ To try the optimised build instead of the development server, run `npm run build
 
 The screen shows:
 
-- **Cyan** (lower left) and **amber** (lower right) armies of 1,000 swimmers each. The battlefield is an exact mirror image, so neither side has an advantage.
+- **Cyan** (lower left) and **amber** (lower right) armies of 100 swimmers each by default (10, 200 or 500 in Settings). The battlefield is an exact mirror image, so neither side has an advantage.
 - **Two tissue lobes** in the middle. They split each army's route in two:
   - Half of each army takes the **central channel**, the short, narrow gap between the lobes. Both armies squeeze through it at the same time.
   - The other half takes its own **outer flank**, a longer, wider path around the outside.
@@ -41,9 +41,11 @@ What happens during a run:
 
 ## 3. Playing a match
 
-Open http://localhost:5173/?mode=match. The match starts **paused** at 0.5× speed, with the **Guide** docked on the left: your objective, the controls, and a **More about the match** section. The guide never pauses or blocks the game, and the arena moves right so the guide does not cover it. Hide it with **×**, `?` or `Esc`, and show it again with `?` or the **Help** button.
+Open http://localhost:5173/?mode=match. The match starts **paused** at 0.5× speed with **100 swimmers per army** (Tactical), with the **Guide** docked on the left: your objective, the controls, and a **More about the match** section. The guide never pauses or blocks the game, and the arena moves right so the guide does not cover it. Hide it with **×**, `?` or `Esc`, and show it again with `?` or the **Help** button.
 
-For a race you can follow swimmer by swimmer, open http://localhost:5173/?mode=match&preset=tactical: **100 swimmers per army**, drawn 1.5× larger (only the picture is larger, not the swimmers' bodies).
+In a player match, enter a name beside **Cyan** (required, up to 20 characters). Press **Enter** to start against **Amber · Autobot**. Restart to edit your name. Reloading the page clears it.
+
+Choose the army size in Settings or the address: **10 · Squad** (`preset=squad`), **100 · Tactical** (default), **200 · Skirmish** or **500 · Battle**. Smaller armies are drawn larger (2× at Squad, 1.5× at Tactical, 1.35× at Skirmish, 1.15× at Battle); only the picture is larger, not the swimmers' bodies. For precise orders, pause with **Space** or use **0.25×**.
 
 You command **Cyan**. **Amber** swims on its own, exactly as in the simulation. The first army whose swimmer **touches the egg membrane** wins. If both touch on the same simulation tick, the match is a **draw**. It is also a draw if no swimmers are left, or after 5 minutes of simulated time.
 
@@ -69,8 +71,10 @@ How orders work:
 
 ### Reading the battlefield
 
-- **Drag box:** a bright border with a dark edge. The number at its corner is how many of your swimmers the box will select when you let go.
-- **White rings** show your selection. They get smaller and fainter as the selection grows; with most of your army selected they become small cyan rings, so you can still see the swimmers.
+- **Drag box:** a white border with a green inner line, a dark outer edge and green corner brackets. The badge beside your pointer, for example **"25 selected"**, is how many of your swimmers will be selected when you let go. With `Shift` it reads **"25 selected (+5)"**: 25 in total afterwards, 5 of them new. The badge always stays on screen, clear of the guide and the bars.
+- **White rings** with a dark outline and a green halo show your selection. They are larger with smaller armies, and get smaller and fainter as the selection grows; with most of your army selected they become small green rings, so you can still see the swimmers.
+- **Green means selected.** Cyan dots and lines mean ordered; the team colours mark the chevrons; gold marks the winner.
+- A click selects the swimmer whose **head** is nearest the pointer, within a small distance that grows a little with the drawn size. Clicking a tail or nearby water deselects.
 - **Faint cyan dots** mark your swimmers that are following a Move order but are not selected.
 - **Dashed line:** from the middle of each ordered group to its destination ring. Swimmers move in straight lines, so this is the path they are trying to take.
 - **Chevrons** (▼ in each army's colour) float above the swimmer of each army that is **nearest to the egg membrane in a straight line**. The team panels show the same distance as "Nearest to egg". Nearest is not the same as winning: a swimmer behind a lobe can be nearer in a straight line but farther to swim. Turn this off in Settings ("Show swimmers nearest to the egg").
@@ -90,7 +94,7 @@ It states what happened, not why. For example, it never says an order "won" the 
 
 ### Try this first
 
-These three results are checked by automated tests and a browser playtest. They use the default seed, 20261221, in a 1600×900 window.
+These three results are checked by automated tests and a browser playtest. They use the default seed, 20261221, the default Tactical army (100 per army), in a 1600×900 window.
 
 1. **Draw:** press `Space` and give no orders. Both leaders reach the egg on the same tick.
 2. **Victory:** while paused, drag a box over the **right-hand part of the cyan spawn**, roughly the third nearest the centre. Then right-click **in the middle of the central channel**, halfway between the lobes, and press `Space`. Your leaders cut the corner into the channel instead of swinging round its mouth, and win by about half a second.
@@ -98,21 +102,21 @@ These three results are checked by automated tests and a browser playtest. They 
 
 Sending flank swimmers into the channel does **not** help: the fastest channel swimmers already lead the race.
 
-With `preset=tactical` (100 per army) the same three plays give the same results on 8 of 8 test seeds: no orders is a draw, a group cutting into the channel wins, and the whole army on the far flank loses. The finish ticks differ from the 1,000-swimmer race.
+The same three plays work at every army size: on four test seeds each, a group cutting into the channel wins and the whole army on the far flank loses. With no orders the race is a draw, except at **500 · Battle** with the default seed, where Amber wins on its own (a known crowd asymmetry, not yet fixed; try another seed). Ordering a **single** swimmer is unreliable: it can turn a draw into a loss. This is still one main tactic; specialist swimmers (planned next) are meant to add more.
 
 ## 4. Controls
 
-| Key     | Mouse                        | Action                                                      |
-| ------- | ---------------------------- | ----------------------------------------------------------- |
-| `Space` | **Pause / Resume** button    | Pause or resume the simulation                              |
-| `R`     | **Restart** button           | Restart from the beginning with the same seed               |
-| `N`     | **New seed** button          | Start a new simulation with a random seed (simulation only) |
-| —       | **0.25× 0.5× 1× 2×** buttons | Simulation speed                                            |
-| `S`     | **Settings** button          | Open settings                                               |
-| `?`     | **Help** button              | Show or hide the guide                                      |
-| `D`     | —                            | Show or hide the developer statistics                       |
-| `F`     | **Fullscreen** button        | Toggle fullscreen                                           |
-| `Esc`   | **×** on a panel             | Close Settings, otherwise the guide                         |
+| Key     | Mouse                     | Action                                                      |
+| ------- | ------------------------- | ----------------------------------------------------------- |
+| `Space` | **Pause / Resume** button | Pause or resume the simulation                              |
+| `R`     | **Restart** button        | Restart from the beginning with the same seed               |
+| `N`     | **New seed** button       | Start a new simulation with a random seed (simulation only) |
+| —       | **0.25× 0.5× 1× 2×**      | Simulation speed                                            |
+| `S`     | **Settings** button       | Open settings                                               |
+| `?`     | **Help** button           | Show or hide the guide                                      |
+| `D`     | —                         | Show or hide the developer statistics                       |
+| `F`     | **Fullscreen** button     | Toggle fullscreen                                           |
+| `Esc`   | **×** on a panel          | Close Settings, otherwise the guide                         |
 
 `H` does nothing yet: it is reserved for a future Hold order. The match controls are listed in [Playing a match](#3-playing-a-match).
 
@@ -152,45 +156,45 @@ While paused, everything freezes: swimmers, tail animation, the clock and the re
 
 Open **Settings** (`S`). The game pauses while the panel is open. **Apply** confirms your changes and **Cancel** discards them. Either way, the game goes back to running or paused, whichever it was before.
 
-| Setting                          | Choices                                            | Notes                                         |
-| -------------------------------- | -------------------------------------------------- | --------------------------------------------- |
-| Population per army              | 100 (Tactical), **1,000** (default), 5,000, 10,000 | ↻ Restarts. 5,000 and 10,000 are experimental |
-| Rendering quality                | High (default), Low                                | Rebuilds the visuals; the race continues      |
-| Simulation speed                 | 0.25×, 0.5×, 1× (default), 2×                      | Applies immediately                           |
-| Seed                             | Any whole number from 0 to 4,294,967,295           | ↻ Restarts. **Generate** picks a random one   |
-| Automatic restart                | On (default) / off                                 | When off, the run stops at "Cycle complete"   |
-| Show navigation guides           | Off (default) / on                                 | Draws the lanes the swimmers follow           |
-| Show developer statistics        | Off (default) / on                                 | Same as `D`                                   |
-| Show swimmers nearest to the egg | On (default) / off                                 | Match only: chevrons and "Nearest to egg"     |
+| Setting                          | Choices                                        | Notes                                        |
+| -------------------------------- | ---------------------------------------------- | -------------------------------------------- |
+| Population per army              | 10 Squad, **100 Tactical** (default), 200, 500 | ↻ Restarts                                   |
+| Rendering quality                | High (default), Low                            | Rebuilds the visuals; the race continues     |
+| Simulation speed                 | 0.25×, 0.5×, 1×, 2×                            | Default 1×, 0.5× in a match. Applies at once |
+| Seed                             | Any whole number from 0 to 4,294,967,295       | ↻ Restarts. **Generate** picks a random one  |
+| Automatic restart                | On (default) / off                             | When off, the run stops at "Cycle complete"  |
+| Show navigation guides           | Off (default) / on                             | Draws the lanes the swimmers follow          |
+| Show developer statistics        | Off (default) / on                             | Same as `D`                                  |
+| Show swimmers nearest to the egg | On (default) / off                             | Match only: chevrons and "Nearest to egg"    |
 
-**Restore defaults** puts every setting back to its default value.
+**Restore defaults** puts every setting back to its default value for the current mode (in a match: Tactical at 0.5×).
 
 **Seeds and speed.**
 
 - The same seed and population always produce the same race. Restart (`R`) replays it exactly.
-- Speed only changes how fast simulated time passes. A race at 2× ends exactly the same way as one at 1×.
+- Speed only changes how fast simulated time passes. A race at 0.25× or 2× ends exactly the same way as one at 1×.
 
 **Sharing a setup.** The address bar always reflects the current settings, so you can copy the link to share an exact race. You can also type these parameters yourself:
 
-| Parameter     | Values                                 | Example              |
-| ------------- | -------------------------------------- | -------------------- |
-| `preset`      | `tactical`, `small`, `medium`, `large` | `?preset=tactical`   |
-| `seed`        | `0` to `4294967295`                    | `?seed=42`           |
-| `quality`     | `high`, `low`                          | `?quality=low`       |
-| `speed`       | `0.25`, `0.5`, `1`, `2`                | `?speed=0.5`         |
-| `autorestart` | `true`, `false`                        | `?autorestart=false` |
-| `debug`       | `lanes`, `stats`                       | `?debug=lanes,stats` |
+| Parameter     | Values                                    | Example              |
+| ------------- | ----------------------------------------- | -------------------- |
+| `preset`      | `squad`, `tactical`, `skirmish`, `battle` | `?preset=squad`      |
+| `seed`        | `0` to `4294967295`                       | `?seed=42`           |
+| `quality`     | `high`, `low`                             | `?quality=low`       |
+| `speed`       | `0.25`, `0.5`, `1`, `2`                   | `?speed=0.25`        |
+| `autorestart` | `true`, `false`                           | `?autorestart=false` |
+| `debug`       | `lanes`, `stats`                          | `?debug=lanes,stats` |
 
-Combine them with `&`, for example `?preset=small&seed=42&quality=high&speed=1`. Invalid values are ignored: the default is used instead, and the browser console shows a short warning.
+Combine them with `&`, for example `?mode=match&preset=squad&seed=42&speed=0.25`. Invalid values are ignored: the default is used instead, and the browser console shows a short warning. Old links with `preset=small`, `medium` or `large` open Tactical instead.
 
 ## 7. Troubleshooting performance
 
-- **Check the numbers.** Press `D` and look at **fps**. On a typical laptop with 1,000 per army it should be close to your monitor's refresh rate.
+- **Check the numbers.** Press `D` and look at **fps**. On a typical laptop it should be close to your monitor's refresh rate at every army size.
 - **Choppy motion:**
   - set **Rendering quality** to **Low**;
-  - go back to **1,000** per army;
+  - choose a smaller army;
   - close other heavy tabs.
-- **"tick p95" above about 8 ms:** the simulation itself is the bottleneck. This is expected at 10,000 per army, which is experimental and currently runs at roughly 70–110 fps on the reference laptop.
+- **"tick p95" above about 8 ms:** the simulation itself is the bottleneck. This is not expected at the playable sizes (500 per army measures about 0.5 ms per tick headless).
 - **Black screen or a WebGL error:**
   - update your browser;
   - make sure hardware acceleration is enabled (in Chrome: Settings → System);
@@ -201,6 +205,7 @@ Combine them with `&`, for example `?preset=small&seed=42&quality=high&speed=1`.
 
 - **Early player match.** There is no main menu yet: open a match with `?mode=match`. The camera cannot zoom or pan yet. Move orders go in a straight line without route planning, so an order into a fold between lobes ends early (the swimmers recover on their own). Route planning, the camera, the menu and a full result screen are the next steps.
 - **No combat.** The match is a race to the egg membrane. In the simulation, reaching the egg's orbit is a demonstration, not a victory.
-- **Experimental presets.** 5,000 and 10,000 per army do not yet meet the performance targets (60 FPS with a simulation tick under 8 ms).
+- **Army sizes.** Only 10, 100, 200 and 500 per army are playable. Larger populations are used internally for regression tests and benchmarks.
+- **One main tactic.** Every army size currently rewards the same move (a group cutting into the central channel). Specialist roles are planned to add choices.
 - **Display.** Built for desktop browsers with a keyboard and mouse. Narrow and portrait windows work, but touch controls are not designed yet.
 - **No sound.**

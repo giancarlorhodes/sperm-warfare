@@ -20,7 +20,7 @@ import {
 import { CommandLog } from '../loop/recorder';
 import type { Camera } from '../render/camera';
 import { CommandQueue } from '../input/command-queue';
-import { pickUnit, Selection } from '../input/selection';
+import { pickTolerancePx, pickUnit, Selection } from '../input/selection';
 
 export interface MoveFeedback {
   /** none: nothing selected or orders not accepted; invalid: no usable destination. */
@@ -39,6 +39,11 @@ export class MatchController {
   readonly queue: CommandQueue;
   /** Interpolation alpha of the last rendered frame (what the player sees). */
   alpha = 1;
+  /**
+   * Render-only sprite scale of the current preset (RENDER.presetDisplayScale);
+   * widens the click tolerance with the drawn head. 1 = the reference size.
+   */
+  displayScale = 1;
 
   constructor(
     public world: World,
@@ -80,7 +85,9 @@ export class MatchController {
   /** Left click at screen (sx, sy). */
   click(sx: number, sy: number, shift: boolean): void {
     if (!this.accepting) return;
-    const maxDist = INPUT.pickRadiusPx / this.camera.scale + this.world.config.racer.radius;
+    const maxDist =
+      pickTolerancePx(this.camera.scale, this.world.config.racer, this.displayScale) /
+      this.camera.scale;
     const id = pickUnit(
       this.world,
       this.team,

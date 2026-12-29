@@ -14,10 +14,18 @@ export const DEMO = {
   observeSeconds: 6,
 } as const;
 
-/** Supported playback speeds (simulated seconds per real second). */
+/**
+ * Supported playback speeds in simulated seconds per real second.
+ */
 export const PLAYBACK_SPEEDS = [0.25, 0.5, 1, 2] as const;
 export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];
+/** Default speed in Simulation mode (a player match uses INPUT.matchSpeed). */
 export const DEFAULT_SPEED: PlaybackSpeed = 1;
+
+/** Playback speed label. */
+export function formatSpeed(speed: number): string {
+  return `${speed}×`;
+}
 
 /** Largest supported seed (seeds are unsigned 32-bit integers). */
 export const MAX_SEED = 0xffffffff;

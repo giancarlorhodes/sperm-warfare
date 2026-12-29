@@ -5,7 +5,7 @@ import { FixedStepClock } from '../../src/loop/clock';
 import { createRng, range } from '../../src/sim/rng';
 import { bottleneckScenario } from '../../bench/scenarios';
 
-const config = buildMatchConfig('small', 'fixed', { perTeam: 300 });
+const config = buildMatchConfig('reference', 'fixed', { perTeam: 300 });
 
 function hashesEvery(
   world: ReturnType<typeof createMatch>,

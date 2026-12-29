@@ -23,7 +23,7 @@ import {
   type World,
 } from '../../src/sim';
 
-const config = buildMatchConfig('small', 'fixed', { perTeam: 400 });
+const config = buildMatchConfig('reference', 'fixed', { perTeam: 400 });
 
 /** Places unit i (and nothing else moves it) just inside the arrival zone at unit direction (ux, uy). */
 function placeAtZone(w: World, i: number, ux: number, uy: number, inset = 2): void {
@@ -79,8 +79,8 @@ describe('arrival zone geometry', () => {
   });
 
   it('scales slot spacing with racerScale (more, smaller racers fit in large presets)', () => {
-    const small = createMatch(buildMatchConfig('small', 'scaled', { perTeam: 10 }), 1);
-    const large = createMatch(buildMatchConfig('large', 'scaled', { perTeam: 10 }), 1);
+    const small = createMatch(buildMatchConfig('reference', 'scaled', { perTeam: 10 }), 1);
+    const large = createMatch(buildMatchConfig('bench10k', 'scaled', { perTeam: 10 }), 1);
     expect(totalCapacity(large)).toBeGreaterThan(totalCapacity(small));
   });
 });
@@ -258,7 +258,7 @@ describe('capacity, overflow and fair allocation', () => {
 });
 
 describe('accounting', () => {
-  const w = createMatch(buildMatchConfig('small', 'fixed', { perTeam: 600 }), 9);
+  const w = createMatch(buildMatchConfig('reference', 'fixed', { perTeam: 600 }), 9);
   const arrivals = new Int32Array(w.capacity);
   let conserved = true;
   let consistent = true;
@@ -378,7 +378,7 @@ describe('no interference with incoming swimmers', () => {
 
 describe('reproducibility and reuse', () => {
   function run(seed: number, ticks: number): [number, number] {
-    const w = createMatch(buildMatchConfig('small', 'fixed', { perTeam: 200 }), seed);
+    const w = createMatch(buildMatchConfig('reference', 'fixed', { perTeam: 200 }), seed);
     for (let t = 0; t < ticks; t++) step(w);
     return [hashWorld(w), hashArrival(w)];
   }
@@ -392,7 +392,7 @@ describe('reproducibility and reuse', () => {
   });
 
   it('resetMatch clears orbit state and reuses every orbit buffer across 50 resets', () => {
-    const cfg = buildMatchConfig('small', 'fixed', { perTeam: 200 });
+    const cfg = buildMatchConfig('reference', 'fixed', { perTeam: 200 });
     const w = createMatch(cfg, 14);
     const buffers = [w.orbitBand, w.orbitUX, w.orbitR, w.arrivalTick, w.stats.bandFill, w.posX];
     for (let k = 0; k < 50; k++) {

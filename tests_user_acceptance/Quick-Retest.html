@@ -3,23 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Sperm Warfare · Quick retest</title>
+    <title>Sperm Warfare · Quick playtest</title>
     <style>
       * {
         box-sizing: border-box;
       }
       body {
         margin: 0 auto;
-        padding: 24px;
-        max-width: 880px;
+        padding: 20px;
+        max-width: 920px;
         background: #f2f6f6;
         color: #153543;
-        font: 16px/1.5 system-ui;
+        font: 16px/1.45 system-ui;
       }
       header,
       section {
-        padding: 22px;
-        margin: 14px 0;
+        padding: 16px 20px;
+        margin: 12px 0;
         border-radius: 14px;
         background: white;
         border: 1px solid #d6e1e3;
@@ -28,7 +28,7 @@
         background: #092936;
         color: #f4fafb;
       }
-      small {
+      small.brand {
         font-weight: 700;
         letter-spacing: 1px;
         color: #78ede0;
@@ -36,49 +36,32 @@
       h1,
       h2,
       p {
-        margin: 5px 0 10px;
+        margin: 4px 0 8px;
       }
       h1 {
-        font-size: 30px;
+        font-size: 28px;
       }
       h2 {
-        font-size: 20px;
+        font-size: 19px;
       }
-      article {
-        border-top: 1px solid #dae4e6;
-        padding: 10px 0;
-        break-inside: avoid;
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px 18px;
       }
-      strong {
-        color: #00615f;
-      }
-      b.grade {
-        display: inline-block;
-        text-align: center;
-        min-width: 36px;
-        background: #cef3e9;
-        border-radius: 6px;
-        padding: 3px 7px;
-        margin-right: 12px;
-      }
-      b.D,
-      b.F {
-        background: #ffdacb;
-        color: #86310f;
-      }
-      b.Untested {
-        background: #ebeff1;
-        color: #455761;
-      }
-      blockquote {
-        margin: 8px 0;
-        padding-left: 12px;
-        border-left: 3px solid #e1a857;
+      @media (max-width: 640px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
       }
       label {
         display: block;
         font-weight: 600;
-        margin-top: 12px;
+        margin-top: 8px;
+      }
+      label .hint {
+        font-weight: 400;
+        color: #4b6670;
       }
       input,
       textarea,
@@ -87,56 +70,124 @@
         font: inherit;
         border: 1px solid #78939a;
         border-radius: 7px;
-        padding: 9px;
+        padding: 7px 9px;
         max-width: 100%;
         background: white;
         color: inherit;
       }
+      input,
       textarea,
-      input {
+      .grid select {
         display: block;
         width: 100%;
         font-weight: 400;
       }
       textarea {
-        min-height: 72px;
+        min-height: 64px;
+        resize: vertical;
+        overflow: hidden;
       }
-      select {
-        float: right;
-        margin-left: 10px;
+      :focus-visible {
+        outline: 3px solid #e1a857;
+        outline-offset: 2px;
+      }
+      .grade {
+        display: grid;
+        grid-template-columns: 170px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 4px 14px;
+        border-top: 1px solid #dae4e6;
+        padding: 7px 0;
+        break-inside: avoid;
+      }
+      .grade label {
+        margin: 0;
+      }
+      .grade .q {
+        color: #2f4e59;
+      }
+      @media (max-width: 640px) {
+        .grade {
+          grid-template-columns: 1fr auto;
+        }
+        .grade .q {
+          grid-column: 1 / -1;
+          grid-row: 2;
+        }
+      }
+      .scale {
+        color: #4b6670;
+      }
+      .summary {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .summary div {
+        background: #eef6f5;
+        border-radius: 10px;
+        padding: 8px 12px;
+      }
+      .summary b {
+        display: block;
+        font-size: 20px;
+        color: #00615f;
+      }
+      .summary .diag {
+        background: #fbf3e6;
+      }
+      .summary .diag b {
+        color: #7a4a0b;
+      }
+      @media (max-width: 640px) {
+        .summary {
+          grid-template-columns: 1fr;
+        }
       }
       button {
         cursor: pointer;
         background: #08605b;
         color: white;
         font-weight: 700;
+        margin: 4px 8px 4px 0;
+      }
+      button.secondary {
+        background: white;
+        color: #08605b;
+        border-color: #08605b;
+      }
+      button.reset {
+        background: white;
+        color: #86310f;
+        border-color: #86310f;
       }
       footer {
         position: sticky;
         bottom: 0;
         background: #e1efed;
-        padding: 14px;
+        padding: 10px 14px;
         border-radius: 12px;
+        border: 1px solid #c3dcd9;
       }
-      output {
-        display: block;
-        font-weight: bold;
+      #status {
+        margin: 2px 0 0;
       }
-      pre {
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-      }
-      a {
-        color: #096060;
+      .saved {
+        color: #b9e9e2;
+        font-size: 14px;
       }
       @media print {
         body {
           padding: 0;
           font-size: 12px;
         }
-        header,
-        small {
+        header {
           background: white;
+          color: black;
+        }
+        small.brand,
+        .saved {
           color: black;
         }
         footer {
@@ -150,216 +201,439 @@
   </head>
   <body>
     <header>
-      <small>SPERM WARFARE / QUICK RETEST 02</small>
-      <div id="savedAt"></div>
-      <h1>Did my choices change the race?</h1>
-      5–10 minutes · Offline form · Save a new HTML copy after each session.
+      <small class="brand">SPERM WARFARE · QUICK PLAYTEST</small>
+      <h1>Quick playtest</h1>
+      <p>
+        Play a few matches. Grade your experience honestly. Leave anything you did not test
+        ungraded.
+      </p>
+      <div class="saved" id="savedAt"></div>
     </header>
-    <section>
-      <h2>Play three short races</h2>
-      <p>
-        Keep the same seed, speed and population. First let Cyan race without orders. Then restart
-        with R and try your own tactic. Restart again and try a different route or timing. Predict
-        each outcome before you start. Note what actually happened.
+
+    <section aria-labelledby="h-session">
+      <h2 id="h-session">Session</h2>
+      <div class="grid">
+        <label for="tester">Tester <span class="hint">initials or nickname</span></label>
+        <label for="playtest">Playtest ID <span class="hint">e.g. 03A</span></label>
+        <input id="tester" data-meta="tester" autocomplete="off" />
+        <input id="playtest" data-meta="playtest" list="playtestIds" autocomplete="off" />
+        <label for="checkpoint">Checkpoint</label>
+        <label for="build">Build <span class="hint">short Git commit</span></label>
+        <input id="checkpoint" data-meta="checkpoint" autocomplete="off" />
+        <input id="build" data-meta="build" autocomplete="off" />
+        <label for="population">Population per army</label>
+        <label for="speed">Playback speed</label>
+        <select id="population" data-meta="population">
+          <option value="">Choose population…</option>
+          <option value="10">10 — Squad</option>
+          <option value="100">100 — Tactical</option>
+          <option value="200">200 — Skirmish</option>
+          <option value="500">500 — Battle</option>
+          <option value="unknown">Unknown / not recorded</option>
+        </select>
+        <select id="speed" data-meta="speed">
+          <option value="">Choose speed…</option>
+          <option value="0.25">0.25×</option>
+          <option value="0.5">0.5×</option>
+          <option value="1">1×</option>
+          <option value="2">2×</option>
+          <option value="unknown">Unknown / not recorded</option>
+        </select>
+        <label for="seed">Seed <span class="hint">optional</span></label>
+        <label for="mode">Game mode</label>
+        <input id="seed" data-meta="seed" inputmode="numeric" autocomplete="off" />
+        <select id="mode" data-meta="mode">
+          <option value="">Choose mode…</option>
+          <option value="match">Player Match</option>
+          <option value="simulation">Simulation</option>
+          <option value="unknown">Unknown / not recorded</option>
+        </select>
+        <label for="browser">Browser <span class="hint">optional</span></label>
+        <label for="sessionDate"
+          >Session date <span class="hint">filled in automatically</span></label
+        >
+        <input id="browser" data-meta="browser" autocomplete="off" />
+        <input id="sessionDate" data-meta="sessionDate" readonly />
+      </div>
+      <datalist id="playtestIds">
+        <option value="03A"></option>
+        <option value="03B"></option>
+        <option value="03C"></option>
+      </datalist>
+    </section>
+
+    <section aria-labelledby="h-grades">
+      <h2 id="h-grades">Grades</h2>
+      <p class="scale">
+        A Excellent · B Good · C Average or mixed · D Poor · F Failed or absent. Ungraded and N/A
+        never count against the score.
       </p>
-      <label>Tester initials · date<input id="tester" placeholder="G · YYYY-MM-DD" /></label>
-      <label>Checkpoint<input id="checkpoint" value="1C.1-A.1" /></label>
-      <label>Build<input id="build" placeholder="Short Git commit" /></label>
-      <label
-        >Seed · swimmers per side · speed<input
-          value="20261221 · 1,000 · 0.5×"
-          title="Swimmers per side: 100 (tactical), 1,000, 5,000 or 10,000" /></label
-      ><label>Baseline<input placeholder="Prediction / order / actual result" /></label
-      ><label>Tactic 1<input placeholder="Prediction / order / actual result" /></label
-      ><label>Tactic 2<input placeholder="Prediction / order / actual result" /></label>
+      <div class="grade">
+        <label for="g0">1. Clarity</label>
+        <span class="q">Did you understand why you won or lost?</span>
+        <select id="g0" data-grade="0"></select>
+      </div>
+      <div class="grade">
+        <label for="g1">2. Visual readability</label>
+        <span class="q">Could you easily follow the action?</span>
+        <select id="g1" data-grade="1"></select>
+      </div>
+      <div class="grade">
+        <label for="g2">3. Responsiveness</label>
+        <span class="q">Did the game respond when you gave orders?</span>
+        <select id="g2" data-grade="2"></select>
+      </div>
+      <div class="grade">
+        <label for="g3">4. Pacing</label>
+        <span class="q">Did you have enough time to make decisions?</span>
+        <select id="g3" data-grade="3"></select>
+      </div>
+      <div class="grade">
+        <label for="g4">5. Agency</label>
+        <span class="q">Did your decisions change what happened?</span>
+        <select id="g4" data-grade="4"></select>
+      </div>
+      <div class="grade">
+        <label for="g5">6. Strategy</label>
+        <span class="q">Did you have more than one useful way to play?</span>
+        <select id="g5" data-grade="5"></select>
+      </div>
+      <div class="grade">
+        <label for="g6">7. Replay appeal</label>
+        <span class="q">Did you want to play another match?</span>
+        <select id="g6" data-grade="6"></select>
+      </div>
+      <div class="grade">
+        <label for="g7">8. Selection visibility</label>
+        <span class="q">Could you clearly see the selection box and your selected swimmers?</span>
+        <select id="g7" data-grade="7"></select>
+      </div>
+      <div class="summary" aria-live="polite">
+        <div>
+          Player experience <span class="hint">(grades 1–7)</span>
+          <b id="sumExperience">—</b>
+          <span id="sumExperienceCount"></span>
+        </div>
+        <div>
+          Selection visibility
+          <b id="sumSelection">—</b>
+          <span>scored separately</span>
+        </div>
+        <div class="diag">
+          Tactical Engagement <span class="hint">(diagnostic: 5–7)</span>
+          <b id="sumTactical">—</b>
+          <span id="sumTacticalCount"></span>
+        </div>
+      </div>
     </section>
-    <section>
-      <h2>Grade the game</h2>
-      <p>
-        A excellent · B good · C mixed · D poor · F absent or broken. Leave untested rows blank. The
-        seven experience grades use the original 4-to-0 scale. Selection is scored separately.
-      </p>
-      <article>
-        <label
-          ><select aria-label="Clarity">
-            <option value="">—</option>
-            <option>A</option>
-            <option>B</option>
-            <option>C</option>
-            <option>D</option>
-            <option>F</option></select
-          >Clarity</label
-        >Could I tell why the winner won?
-      </article>
-      <article>
-        <label
-          ><select aria-label="Visual readability">
-            <option value="">—</option>
-            <option>A</option>
-            <option>B</option>
-            <option>C</option>
-            <option>D</option>
-            <option>F</option></select
-          >Visual readability</label
-        >Could I follow the leaders without help obscuring them?
-      </article>
-      <article>
-        <label
-          ><select aria-label="Responsiveness">
-            <option value="">—</option>
-            <option>A</option>
-            <option>B</option>
-            <option>C</option>
-            <option>D</option>
-            <option>F</option></select
-          >Responsiveness</label
-        >Did swimmers react promptly?
-      </article>
-      <article>
-        <label
-          ><select aria-label="Pacing">
-            <option value="">—</option>
-            <option>A</option>
-            <option>B</option>
-            <option>C</option>
-            <option>D</option>
-            <option>F</option></select
-          >Pacing</label
-        >Did I have time to change my mind?
-      </article>
-      <article>
-        <label
-          ><select aria-label="Agency">
-            <option value="">—</option>
-            <option>A</option>
-            <option>B</option>
-            <option>C</option>
-            <option>D</option>
-            <option>F</option></select
-          >Agency</label
-        >Could I predict how my order would affect the race?
-      </article>
-      <article>
-        <label
-          ><select aria-label="Strategy">
-            <option value="">—</option>
-            <option>A</option>
-            <option>B</option>
-            <option>C</option>
-            <option>D</option>
-            <option>F</option></select
-          >Strategy</label
-        >Did two different tactics feel worth trying?
-      </article>
-      <article>
-        <label
-          ><select aria-label="Replay appeal">
-            <option value="">—</option>
-            <option>A</option>
-            <option>B</option>
-            <option>C</option>
-            <option>D</option>
-            <option>F</option></select
-          >Replay appeal</label
-        >Would I play again without being asked?
-      </article>
-      <article>
-        <label
-          ><select aria-label="Selection">
-            <option value="">—</option>
-            <option>A</option>
-            <option>B</option>
-            <option>C</option>
-            <option>D</option>
-            <option>F</option></select
-          >Selection</label
-        >Could I see my drag box and selected swimmers?
-      </article>
+
+    <section aria-labelledby="h-notes">
+      <h2 id="h-notes">Notes <span class="hint">(optional)</span></h2>
+      <label for="enjoy">What did you enjoy?</label>
+      <textarea id="enjoy" data-note="enjoy"></textarea>
+      <label for="frustrate">What frustrated you?</label>
+      <textarea id="frustrate" data-note="frustrate"></textarea>
+      <label for="change">What would you change next?</label>
+      <textarea id="change" data-note="change"></textarea>
+      <label for="decision">Decision</label>
+      <select id="decision" data-meta="decision">
+        <option value="">Choose…</option>
+        <option value="proceed">Proceed</option>
+        <option value="fix">Fix and retest</option>
+        <option value="revisit">Revisit game direction</option>
+        <option value="undecided">Undecided</option>
+      </select>
     </section>
-    <section>
-      <label>One moment that felt skillful or random<textarea></textarea></label
-      ><label>One change I want most<textarea></textarea></label
-      ><label>Decision<input placeholder="Proceed / Retest / Revisit direction" /></label>
-    </section>
+
     <footer>
-      <output></output>
-      <p id="status">Save before closing. Reopen your downloaded HTML to continue.</p>
-      <button type="button">Save completed HTML</button>
+      <button type="button" id="saveCompleted">Save completed HTML</button>
+      <button type="button" id="saveDraft" class="secondary">Save draft HTML</button>
+      <button type="button" id="reset" class="reset">Reset form</button>
+      <p id="status">
+        Save before closing. Your browser saves the file to Downloads: move it into
+        tests_user_acceptance/. Reopen a saved copy to continue editing.
+      </p>
     </footer>
-    <script>
-      const fields = () => Array.from(document.querySelectorAll('input,textarea,select'));
-      function score() {
-        const s = Array.from(document.querySelectorAll('select'), (el) => el.value);
-        const v = s
-          .slice(0, 7)
-          .filter(Boolean)
-          .map((g) => 'FDCBA'.indexOf(g));
-        document.querySelector('output').textContent =
-          'Experience ' +
-          v.length +
-          '/7 graded · ' +
-          (v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(2) + '/4' : 'unscored') +
-          ' · Selection ' +
-          (s[7] || 'unscored');
-      }
-      function snapshot() {
-        const copy = document.documentElement.cloneNode(true);
-        const originals = fields();
-        copy.querySelectorAll('input,textarea,select').forEach((el, i) => {
-          const v = originals[i].value;
-          if (el.tagName === 'INPUT') el.setAttribute('value', v);
-          else if (el.tagName === 'TEXTAREA') el.textContent = v;
-          else Array.from(el.options).forEach((o) => o.toggleAttribute('selected', o.value === v));
-        });
-        const now = new Date();
-        const when = now.toISOString().replace(/[:.]/g, '-');
-        const offset = -now.getTimezoneOffset();
-        const pad = (n) => String(n).padStart(2, '0');
-        const local =
-          new Date(now.getTime() + offset * 60000).toISOString().slice(0, -1).replace('T', ' ') +
-          ' UTC' +
-          (offset < 0 ? '-' : '+') +
-          pad(Math.floor(Math.abs(offset) / 60)) +
-          ':' +
-          pad(Math.abs(offset) % 60);
-        copy.querySelector('#savedAt').textContent = 'Saved locally at ' + local;
-        const build =
-          document
-            .querySelector('#build')
-            .value.replace(/[^A-Za-z0-9_-]/g, '')
-            .slice(0, 32) || 'unknown';
-        const checkpoint =
-          document
-            .querySelector('#checkpoint')
-            .value.replace(/[^A-Za-z0-9._-]/g, '')
-            .slice(0, 24) || 'unknown';
-        copy.querySelector('#status').textContent =
-          'Saved (UTC) ' + when + ' · Save a new copy after editing.';
-        copy.querySelector('title').textContent = 'Sperm Warfare · Retest ' + when;
+
+    <script id="retest-logic">
+      // Pure logic (no DOM): unit-tested in tests/acceptance/quick-retest.test.ts.
+      var RetestLogic = (function () {
+        var POINTS = { A: 4, B: 3, C: 2, D: 1, F: 0 };
+        var LETTERS = ['F', 'D', 'C', 'B', 'A'];
+        /** Grade value to points; Ungraded ('') and N/A ('NA') give null. */
+        function grade(v) {
+          return Object.prototype.hasOwnProperty.call(POINTS, v) ? POINTS[v] : null;
+        }
+        /** Average of the graded values (nulls excluded), or null when none are graded. */
+        function average(values) {
+          var sum = 0;
+          var n = 0;
+          for (var i = 0; i < values.length; i++) {
+            var p = grade(values[i]);
+            if (p !== null) {
+              sum += p;
+              n++;
+            }
+          }
+          return { avg: n ? sum / n : null, graded: n };
+        }
+        /**
+         * Established convention (Playtest 01 scorecard): the nearest letter, with an
+         * exact .50 tie going down. 4.00 A, 3.87 A, 2.57 B, 2.50 C, 2.00 C, 1.43 D.
+         */
+        function letter(avg) {
+          if (avg === null || avg === undefined) return '';
+          var k = Math.ceil(avg - 0.5);
+          return LETTERS[Math.min(4, Math.max(0, k))];
+        }
+        function count(values, v) {
+          var n = 0;
+          for (var i = 0; i < values.length; i++) if (values[i] === v) n++;
+          return n;
+        }
+        /** grades: the eight select values in order (A-F, '' ungraded, 'NA'). */
+        function summary(grades) {
+          var exp = grades.slice(0, 7);
+          var e = average(exp);
+          var t = average(grades.slice(4, 7));
+          return {
+            experience: {
+              avg: e.avg,
+              letter: letter(e.avg),
+              graded: e.graded,
+              ungraded: count(exp, ''),
+              na: count(exp, 'NA'),
+            },
+            selection: grade(grades[7]) === null ? null : grades[7],
+            tactical: { avg: t.avg, letter: letter(t.avg), graded: t.graded },
+          };
+        }
+        var RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+        /** One filename part: [A-Za-z0-9._-] only, at most 24 characters, never empty. */
+        function sanitizePart(s) {
+          var v = String(s === null || s === undefined ? '' : s)
+            .trim()
+            .replace(/[^A-Za-z0-9._-]+/g, '')
+            .slice(0, 24)
+            .replace(/^[.]+|[.]+$/g, '');
+          if (RESERVED.test(v)) v = '_' + v;
+          return v || 'unknown';
+        }
+        function pad(n, w) {
+          return String(n).padStart(w || 2, '0');
+        }
+        /** UTC timestamp for filenames: 2026-12-29T14-36-27-425Z. */
+        function utcStamp(date) {
+          return date.toISOString().replace(/[:.]/g, '-');
+        }
+        /**
+         * Local time with UTC offset: "2026-12-29 08:36:27.425 UTC-06:00".
+         * offsetMinutes: minutes east of UTC (-date.getTimezoneOffset()).
+         */
+        function localStamp(date, offsetMinutes) {
+          var local = new Date(date.getTime() + offsetMinutes * 60000).toISOString();
+          var a = Math.abs(offsetMinutes);
+          return (
+            local.slice(0, 10) +
+            ' ' +
+            local.slice(11, 23) +
+            ' UTC' +
+            (offsetMinutes < 0 ? '-' : '+') +
+            pad(Math.floor(a / 60)) +
+            ':' +
+            pad(a % 60)
+          );
+        }
+        /** {UTC ms}_{checkpoint}_{playtest}_{build}_{population}[_DRAFT].html */
+        function fileName(meta, date, draft) {
+          return (
+            [
+              utcStamp(date),
+              sanitizePart(meta.checkpoint),
+              sanitizePart(meta.playtest),
+              sanitizePart(meta.build),
+              sanitizePart(meta.population),
+            ].join('_') +
+            (draft ? '_DRAFT' : '') +
+            '.html'
+          );
+        }
+        var CORE = [
+          ['playtest', 'Playtest ID'],
+          ['build', 'Build'],
+          ['population', 'Population'],
+          ['speed', 'Playback speed'],
+          ['mode', 'Game mode'],
+        ];
+        /** Labels of empty core metadata ("Unknown / not recorded" counts as answered). */
+        function missingMetadata(meta) {
+          var out = [];
+          for (var i = 0; i < CORE.length; i++) {
+            var v = meta[CORE[i][0]];
+            if (v === undefined || v === null || String(v).trim() === '') out.push(CORE[i][1]);
+          }
+          return out;
+        }
         return {
-          name: when + '_' + checkpoint + '_' + build + '.html',
-          data: '<!doctype html>' + copy.outerHTML,
+          grade: grade,
+          average: average,
+          letter: letter,
+          summary: summary,
+          sanitizePart: sanitizePart,
+          utcStamp: utcStamp,
+          localStamp: localStamp,
+          fileName: fileName,
+          missingMetadata: missingMetadata,
         };
-      }
-      document.querySelector('button').onclick = () => {
-        score();
-        const file = snapshot(),
-          a = document.createElement('a');
-        a.download = file.name;
-        a.href = URL.createObjectURL(new Blob([file.data], { type: 'text/html;charset=utf-8' }));
-        document.body.append(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-        document.querySelector('#status').textContent =
-          'Check Downloads for ' + file.name + ' before closing.';
-      };
-      document.addEventListener('input', () => {
-        score();
-        document.querySelector('#status').textContent =
-          'Unsaved edits · Save a copy before closing.';
-      });
-      score();
+      })();
+    </script>
+    <script>
+      (function () {
+        var L = RetestLogic;
+        var $ = function (id) {
+          return document.getElementById(id);
+        };
+        var gradeSelects = Array.prototype.slice.call(document.querySelectorAll('[data-grade]'));
+        var OPTIONS = [
+          ['', '— Ungraded'],
+          ['A', 'A · Excellent'],
+          ['B', 'B · Good'],
+          ['C', 'C · Mixed'],
+          ['D', 'D · Poor'],
+          ['F', 'F · Failed'],
+          ['NA', 'N/A'],
+        ];
+        // A reopened copy already carries its options (with the saved answer selected).
+        gradeSelects.forEach(function (sel) {
+          if (sel.options.length) return;
+          OPTIONS.forEach(function (o) {
+            var opt = document.createElement('option');
+            opt.value = o[0];
+            opt.textContent = o[1];
+            sel.appendChild(opt);
+          });
+        });
+        var fields = function () {
+          return Array.prototype.slice.call(document.querySelectorAll('input,textarea,select'));
+        };
+        var meta = function () {
+          var m = {};
+          document.querySelectorAll('[data-meta]').forEach(function (el) {
+            m[el.getAttribute('data-meta')] = el.value;
+          });
+          return m;
+        };
+        var fmt = function (avg) {
+          return avg === null ? '—' : avg.toFixed(2) + ' / 4';
+        };
+        function render() {
+          var s = L.summary(
+            gradeSelects.map(function (el) {
+              return el.value;
+            }),
+          );
+          var e = s.experience;
+          $('sumExperience').textContent = e.avg === null ? '—' : fmt(e.avg) + ' · ' + e.letter;
+          $('sumExperienceCount').textContent =
+            e.graded +
+            ' graded · ' +
+            e.ungraded +
+            ' ungraded' +
+            (e.na ? ' · ' + e.na + ' N/A' : '');
+          $('sumSelection').textContent = s.selection || '—';
+          $('sumTactical').textContent = fmt(s.tactical.avg);
+          $('sumTacticalCount').textContent = s.tactical.graded + ' of 3 graded';
+        }
+        function grow(el) {
+          el.style.height = 'auto';
+          el.style.height = el.scrollHeight + 2 + 'px';
+        }
+        function stampSession() {
+          if (!$('sessionDate').value) {
+            var now = new Date();
+            $('sessionDate').value = L.localStamp(now, -now.getTimezoneOffset());
+          }
+        }
+        function snapshot(draft) {
+          render();
+          var now = new Date();
+          var offset = -now.getTimezoneOffset();
+          var copy = document.documentElement.cloneNode(true);
+          var originals = fields();
+          // Values go into attributes / textContent; outerHTML escapes them, so
+          // comments are always text, never markup or script.
+          copy.querySelectorAll('input,textarea,select').forEach(function (el, i) {
+            var v = originals[i].value;
+            if (el.tagName === 'INPUT') el.setAttribute('value', v);
+            else if (el.tagName === 'TEXTAREA') el.textContent = v;
+            else
+              Array.prototype.forEach.call(el.options, function (o) {
+                o.toggleAttribute('selected', o.value === v);
+              });
+          });
+          var label = draft ? 'Draft saved' : 'Saved';
+          copy.querySelector('#savedAt').textContent =
+            label + ' ' + L.localStamp(now, offset) + ' · UTC ' + now.toISOString();
+          copy.querySelector('#status').textContent =
+            label + ' (UTC ' + now.toISOString() + '). Save a new copy after editing.';
+          copy.querySelector('title').textContent =
+            'Sperm Warfare · Playtest ' + (meta().playtest || '') + (draft ? ' (draft)' : '');
+          return {
+            name: L.fileName(meta(), now, draft),
+            data: '<!doctype html>\n' + copy.outerHTML,
+          };
+        }
+        function save(draft) {
+          if (!draft) {
+            var missing = L.missingMetadata(meta());
+            if (
+              missing.length &&
+              !window.confirm(
+                'Missing: ' + missing.join(', ') + '.\n\nSave the completed review anyway?',
+              )
+            )
+              return;
+          }
+          var file = snapshot(draft);
+          var a = document.createElement('a');
+          a.download = file.name;
+          a.href = URL.createObjectURL(new Blob([file.data], { type: 'text/html;charset=utf-8' }));
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () {
+            URL.revokeObjectURL(a.href);
+          }, 30000);
+          $('status').textContent =
+            'Check Downloads for ' + file.name + ', then move it into tests_user_acceptance/.';
+        }
+        $('saveCompleted').onclick = function () {
+          save(false);
+        };
+        $('saveDraft').onclick = function () {
+          save(true);
+        };
+        $('reset').onclick = function () {
+          if (!window.confirm('Clear every answer on this form?')) return;
+          fields().forEach(function (el) {
+            el.value = '';
+            if (el.tagName === 'TEXTAREA') grow(el);
+          });
+          $('savedAt').textContent = '';
+          stampSession();
+          render();
+          $('status').textContent = 'Form cleared.';
+        };
+        document.addEventListener('input', function (ev) {
+          if (ev.target.tagName === 'TEXTAREA') grow(ev.target);
+          render();
+          $('status').textContent = 'Unsaved edits · Save a copy before closing.';
+        });
+        document.addEventListener('change', render);
+        stampSession();
+        document.querySelectorAll('textarea').forEach(grow);
+        render();
+      })();
     </script>
   </body>
 </html>
