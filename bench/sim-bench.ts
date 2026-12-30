@@ -9,6 +9,13 @@
  * 2. Route timing: the default match raced to completion; arrival times,
  *    congestion per team and lane, and orbit / absorption totals.
  * 3. Reset cost: resetMatch (buffer reuse) after a full race, 50 times.
+ * 4. Blockers (Phase 1C.1A.3): the crowded-channel bottleneck at the playable
+ *    presets with competitive rules: all-Racer control, 10% and 30% Blockers
+ *    per side, 30% morphing at once, a held 30% Blocker wall, and (Corrective
+ *    A.1) wall pressure (a held 7-Blocker wall across the channel at y = 1500
+ *    while Amber races up it) and a dense cluster (Cyan's whole cap of held
+ *    Blockers packed into an 80 x 60 wu box in the channel). Heap growth over
+ *    the measured ticks is reported for every Blocker case.
  *
  * Optional args: `--quick` (1k only), `--ticks=N`.
  * Measurements only: no targets are asserted here.
@@ -16,10 +23,13 @@
 import { cpus } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { LANE_CHANNEL, LANE_COUNT } from '../src/config/arena';
-import { buildMatchConfig } from '../src/config';
+import { buildMatchConfig, MATCH_RULES } from '../src/config';
 import type { PopulationName, Sizing } from '../src/config/presets';
 import {
   arrivedCount,
+  blockerCap,
+  CMD_HOLD,
+  CMD_MORPH,
   createMatch,
   resetMatch,
   routeLength,
@@ -27,8 +37,10 @@ import {
   STATE_SWIMMING,
   TEAM_BLUE,
   TEAM_RED,
+  type Command,
+  type World,
 } from '../src/sim';
-import { buildScenario, type ScenarioName } from './scenarios';
+import { buildScenario, placeUnit, type ScenarioName } from './scenarios';
 
 /** Units per side as a short label: 100 stays 100, 1000 becomes 1k. */
 const sizeLabel = (n: number): string => (n < 1000 ? String(n) : `${(n / 1000).toFixed(0)}k`);
@@ -175,6 +187,100 @@ function runResetBench(): void {
   }
 }
 
+type BlockerCase =
+  'control' | 'blockers10' | 'blockers30' | 'morphing30' | 'held30' | 'wallPressure' | 'dense';
+
+/** Deterministic layout jitter for the dense case (bench only; not the simulation RNG). */
+function lcg(seed: number): () => number {
+  let h = seed >>> 0;
+  return () => (h = (Math.imul(h, 1103515245) + 12345) >>> 0) / 4294967296;
+}
+
+/** Places and morphs the Cyan Blockers of a geometric case; returns their IDs. */
+function placeBlockers(world: World, kase: 'wallPressure' | 'dense'): Int32Array {
+  if (kase === 'wallPressure') {
+    const n = Math.min(7, blockerCap(world));
+    for (let i = 0; i < n; i++) {
+      placeUnit(world, i, 1940 + (120 * (i + 0.5)) / n, 1500, 0, -1, LANE_CHANNEL, 1);
+    }
+    return Int32Array.from({ length: n }, (_, k) => k);
+  }
+  const n = blockerCap(world);
+  const rnd = lcg(12345);
+  for (let i = 0; i < n; i++) {
+    placeUnit(world, i, 1960 + rnd() * 80, 1470 + rnd() * 60, 0, -1, LANE_CHANNEL, 1);
+  }
+  return Int32Array.from({ length: n }, (_, k) => k);
+}
+
+/** Both teams issue the same role command (mirror IDs) for the first `frac` of the army. */
+function bothTeams(
+  world: World,
+  kind: typeof CMD_MORPH | typeof CMD_HOLD,
+  frac: number,
+  seq: number,
+): Command[] {
+  const n = Math.floor(world.perTeam * frac);
+  const ids = (base: number) => Int32Array.from({ length: n }, (_, k) => base + k);
+  return [
+    { tick: world.tick, seq, team: TEAM_BLUE, kind, ids: ids(0), x: 0, y: 0 },
+    { tick: world.tick, seq: seq + 1, team: TEAM_RED, kind, ids: ids(world.perTeam), x: 0, y: 0 },
+  ];
+}
+
+function runBlockerBench(preset: PopulationName, kase: BlockerCase): void {
+  const config = buildMatchConfig(preset, 'scaled', { rules: MATCH_RULES });
+  const geometric = kase === 'wallPressure' || kase === 'dense';
+  // Geometric cases race the real match from spawn (traffic reaches the
+  // channel by itself); the others use the crowded-channel bottleneck.
+  const world = geometric ? createMatch(config, SEED) : buildScenario('bottleneck', config, SEED);
+  const frac = kase === 'blockers10' ? 0.1 : kase === 'control' || geometric ? 0 : 0.3;
+  // morphing30 measures the 30 ticks of growth; the others measure after it.
+  const warmup = kase === 'morphing30' ? 0 : WARMUP;
+  const measured = kase === 'morphing30' ? 30 : MEASURED;
+  if (frac > 0) step(world, bothTeams(world, CMD_MORPH, frac, 1));
+  if (geometric) {
+    const ids = placeBlockers(world, kase);
+    step(world, [
+      { tick: world.tick, seq: 1, team: TEAM_BLUE, kind: CMD_MORPH, ids, x: 0, y: 0 },
+      { tick: world.tick, seq: 2, team: TEAM_BLUE, kind: CMD_HOLD, ids, x: 0, y: 0 },
+    ]);
+  }
+  for (let t = 0; t < warmup; t++) step(world);
+  if (kase === 'held30') step(world, bothTeams(world, CMD_HOLD, frac, 3));
+  const times = new Float64Array(measured);
+  const heap0 = process.memoryUsage().heapUsed;
+  let k = 0;
+  for (; k < measured && world.match.result === 0; k++) {
+    const t0 = performance.now();
+    step(world);
+    times[k] = performance.now() - t0;
+  }
+  const heapDelta = (process.memoryUsage().heapUsed - heap0) / 1024;
+  const sorted = times.slice(0, k).sort();
+  console.log(
+    [
+      `blockers ${kase.padEnd(10)}`,
+      sizeLabel(config.perTeam).padStart(4),
+      `p50 ${pct(sorted, 50).toFixed(2).padStart(6)}`,
+      `p95 ${pct(sorted, 95).toFixed(2).padStart(6)}`,
+      `max ${sorted[k - 1].toFixed(2).padStart(6)} ms`,
+      `ticks ${k}`,
+      `bodies ${world.roles.bodies}`,
+      `fallbacks ${world.stats.totalCollisionFallbacks}`,
+      `backoffs ${world.roles.contactBackoffs}`,
+      `separations ${world.roles.contactSeparations}`,
+      `unresolved ${world.roles.contactUnresolved}`,
+      `maxUnresolved ${world.roles.maxUnresolvedTicks}`,
+      `residual ${world.roles.maxResidual.toFixed(2)}`,
+      `discarded ${world.roles.contactDiscarded}`,
+      `keepOut ${world.roles.keepOutProjections}/${world.roles.keepOutFallbacks}`,
+      `maxBlocked ${world.roles.maxBlockedTicks}`,
+      `heap ${heapDelta >= 0 ? '+' : ''}${heapDelta.toFixed(0)} KiB`,
+    ].join('  '),
+  );
+}
+
 console.log(
   `Sperm Warfare sim bench — node ${process.version}, ${process.platform}/${process.arch}, ${cpus()[0]?.model ?? 'unknown CPU'}`,
 );
@@ -194,3 +300,19 @@ for (const sizing of ['fixed', 'scaled'] as Sizing[]) {
 runRouteTiming();
 console.log('');
 runResetBench();
+console.log('');
+for (const preset of (quick
+  ? ['tactical']
+  : ['squad', 'tactical', 'skirmish', 'battle']) as PopulationName[]) {
+  for (const kase of [
+    'control',
+    'blockers10',
+    'blockers30',
+    'morphing30',
+    'held30',
+    'wallPressure',
+    'dense',
+  ] as BlockerCase[]) {
+    runBlockerBench(preset, kase);
+  }
+}

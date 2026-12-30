@@ -23,10 +23,18 @@ import { LANE_COUNT } from '../config/arena';
 import { isClear, segmentClearance, type Arena } from './arena';
 import { hash32 } from './hash';
 import { hashSigned } from './noise';
+import { breakPendingPair, notePairHold } from './pairing';
+import { blockerRadius, inKeepOut, keepOutRadius, setStation } from './roles';
 import {
+  ORDER_HOLD,
   ORDER_MOVE,
   ORDER_NONE,
   ORDER_RECOVER,
+  REJECT_ALREADY,
+  REJECT_COOLDOWN,
+  REJECT_COUNT,
+  REJECT_KEEPOUT,
+  ROLE_BLOCKER,
   RIM_DIRECTIONS,
   OUTCOME_CANCELLED,
   OUTCOME_COMPLETED,
@@ -139,6 +147,16 @@ function detach(world: World, i: number): void {
     }
   }
   if (o.order[i] === ORDER_MOVE) o.activeMoves[world.team[i]]--;
+  if (o.order[i] === ORDER_HOLD) {
+    // Any end of a Hold (expiry, Move, Resume) starts the cooldown, so a Hold
+    // can never be chained or refreshed into a permanent wall.
+    o.holding[world.team[i]]--;
+    o.holdCooldownUntil[i] =
+      world.tick + Math.round(world.config.roles.hold.cooldownSeconds * world.config.sim.tickRate);
+    world.roles.version++;
+  }
+  // F1: a pairing belongs to the current Hold; every Hold end clears it.
+  o.paired[i] = 0;
   o.order[i] = ORDER_NONE;
   o.group[i] = -1;
   o.active--;
@@ -310,8 +328,11 @@ export function applyMove(
     if (o.order[i] === ORDER_MOVE) {
       o.outcomes[OUTCOME_SUPERSEDED]++;
       detach(world, i);
-    } else if (o.order[i] === ORDER_RECOVER) detach(world, i);
+    } else if (o.order[i] === ORDER_RECOVER || o.order[i] === ORDER_HOLD) detach(world, i);
   }
+  // Groups containing specialist bodies space their slots for the larger body.
+  let hasBody = false;
+  for (let k = 0; k < n && !hasBody; k++) hasBody = world.roles.body[ids[k]] === 1;
 
   const g = allocateGroup(world);
   o.groupActive[g] = 1;
@@ -363,7 +384,10 @@ export function applyMove(
   memberOrder.subarray(0, n).sort((a, b) => memberKey[a] - memberKey[b] || a - b);
   slotOrder.subarray(0, n).sort((a, b) => slotKey[a] - slotKey[b] || a - b);
 
-  const spacing = cfg.formationSpacing * world.config.racerScale;
+  const spacing =
+    cfg.formationSpacing *
+    world.config.racerScale *
+    (hasBody ? world.config.roles.blocker.radiusScale : 1);
   const rowH = Math.sqrt(3) / 2;
   const groupRadius = spacing * Math.sqrt((n * rowH) / Math.PI);
   const settle = Math.max(cfg.settleTolerances * cfg.arriveTolerance, groupRadius);
@@ -386,8 +410,16 @@ export function applyMove(
         break;
       }
     }
+    if (world.roles.body[i] === 1) {
+      // Specialist slots are kept outside the egg keep-out ring.
+      const kp = keepOutSlot(world, sx, sy, clearR);
+      sx = kp[0];
+      sy = kp[1];
+    }
     assignTarget(world, i, ORDER_MOVE, g, sx, sy, settle);
     o.orderedSince[i] = world.tick;
+    // F1: this accepted Move supersedes anything pending for the unit this tick.
+    breakPendingPair(world, i);
   }
   o.version++;
   return true;
@@ -397,8 +429,94 @@ export function applyMove(
 export function applyResume(world: World, ids: Int32Array, n: number): void {
   for (let k = 0; k < n; k++) {
     const i = ids[k];
-    if (world.orders.order[i] !== ORDER_NONE) finishOrder(world, i, OUTCOME_CANCELLED);
+    if (world.orders.order[i] !== ORDER_NONE) {
+      finishOrder(world, i, OUTCOME_CANCELLED);
+      // F1: only a Resume that actually cancelled an order breaks a pending pair.
+      breakPendingPair(world, i);
+    }
   }
+}
+
+const keepOutOut = new Float64Array(2);
+
+/**
+ * Moves (x, y) radially out of the egg keep-out ring (with a Blocker body), if
+ * needed, keeping it in open water. Returns a shared scratch [x, y].
+ */
+function keepOutSlot(world: World, x: number, y: number, clearR: number): Float64Array {
+  keepOutOut[0] = x;
+  keepOutOut[1] = y;
+  const rB = blockerRadius(world);
+  if (!inKeepOut(world, x, y, rB)) return keepOutOut;
+  const { eggX, eggY } = world.arena;
+  let dx = x - eggX;
+  let dy = y - eggY;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  if (d < 1e-9) {
+    dx = 0;
+    dy = 1;
+  } else {
+    dx /= d;
+    dy /= d;
+  }
+  const k = keepOutRadius(world) + rB + PROJECT_EPSILON;
+  if (
+    projectDestination(world.arena, clearR, eggX + dx * k, eggY + dy * k, keepOutOut) ===
+    PROJECT_INVALID
+  ) {
+    keepOutOut[0] = x;
+    keepOutOut[1] = y;
+  }
+  return keepOutOut;
+}
+
+/**
+ * Hold (Phase 1C.1A.3): each of the n validated units station-keeps at its
+ * CURRENT position (captured now, at command application) for
+ * roles.hold.seconds. Rejected per unit (counted by reason): already holding
+ * (no refresh), on cooldown, or a specialist body inside the egg keep-out ring.
+ * Returns the number of units that started holding.
+ */
+export function applyHold(world: World, ids: Int32Array, n: number, team: number): number {
+  const o = world.orders;
+  const r = world.roles;
+  const rej = team * REJECT_COUNT;
+  const holdTicks = Math.max(
+    1,
+    Math.round(world.config.roles.hold.seconds * world.config.sim.tickRate),
+  );
+  let accepted = 0;
+  for (let k = 0; k < n; k++) {
+    const i = ids[k];
+    if (o.order[i] === ORDER_HOLD) {
+      r.holdRejected[rej + REJECT_ALREADY]++;
+      continue;
+    }
+    if (world.tick < o.holdCooldownUntil[i]) {
+      r.holdRejected[rej + REJECT_COOLDOWN]++;
+      continue;
+    }
+    if (r.body[i] === 1 && inKeepOut(world, world.posX[i], world.posY[i], r.radius[i])) {
+      r.holdRejected[rej + REJECT_KEEPOUT]++;
+      continue;
+    }
+    if (o.order[i] === ORDER_MOVE) {
+      o.outcomes[OUTCOME_SUPERSEDED]++;
+      detach(world, i);
+    } else if (o.order[i] === ORDER_RECOVER) detach(world, i);
+    assignTarget(world, i, ORDER_HOLD, -1, world.posX[i], world.posY[i], 0);
+    o.holdUntil[i] = world.tick + holdTicks;
+    o.holding[team]++;
+    accepted++;
+    // F1: accepted Hold for this unit (pairs with a Morph accepted this tick).
+    notePairHold(world, i);
+  }
+  if (accepted > 0) {
+    r.holdAccepted[team] += accepted;
+    r.version++;
+    o.version++;
+  }
+  return accepted;
 }
 
 const TIE_EPSILON = 1e-6;
@@ -431,6 +549,12 @@ function pointSegmentDistance(
  * the navigation graph.)
  */
 export function resumeAutonomy(world: World, i: number): void {
+  // Autonomous Blockers (and morphing units) station-keep where they are: they
+  // never follow the lanes to the egg (steering keeps them out of the keep-out ring).
+  if (world.roles.body[i] === 1 || world.roles.role[i] === ROLE_BLOCKER) {
+    setStation(world, i);
+    return;
+  }
   const arena = world.arena;
   const team = world.team[i];
   const lanes = arena.lanes[team];
@@ -533,6 +657,20 @@ export function updateOrders(world: World): void {
     if (o.order[i] === ORDER_NONE) continue;
     if (alive[i] === 0 || state[i] !== STATE_SWIMMING) {
       detach(world, i);
+      continue;
+    }
+    if (o.order[i] === ORDER_HOLD) {
+      // Expires after exactly hold.seconds of simulated time (the step at holdUntil - 1).
+      if (world.tick + 1 >= o.holdUntil[i]) {
+        world.roles.holdExpired[world.team[i]]++;
+        detach(world, i);
+        // Natural expiry: the first step without the Hold is holdUntil, so the
+        // cooldown runs from there (Hold at a -> next Hold accepted at a + 300).
+        o.holdCooldownUntil[i] =
+          o.holdUntil[i] +
+          Math.round(world.config.roles.hold.cooldownSeconds * world.config.sim.tickRate);
+        resumeAutonomy(world, i);
+      }
       continue;
     }
     const dx = posX[i] - o.slotX[i];

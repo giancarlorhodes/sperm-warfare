@@ -11,7 +11,15 @@
  *   While paused they wait in `pending` (drawn as queued); the first step
  *   after resuming applies them in seq order.
  */
-import { CMD_MOVE, CMD_RESUME, normalizeIds, type Command, type CommandKind } from '../sim';
+import {
+  CMD_HOLD,
+  CMD_MORPH,
+  CMD_MOVE,
+  CMD_RESUME,
+  normalizeIds,
+  type Command,
+  type CommandKind,
+} from '../sim';
 import type { CommandLog } from '../loop/recorder';
 
 export class CommandQueue {
@@ -57,6 +65,14 @@ export class CommandQueue {
 
   issueResume(tick: number, ids: Int32Array): Command | null {
     return this.issue(CMD_RESUME, tick, ids, 0, 0);
+  }
+
+  issueMorph(tick: number, ids: Int32Array): Command | null {
+    return this.issue(CMD_MORPH, tick, ids, 0, 0);
+  }
+
+  issueHold(tick: number, ids: Int32Array): Command | null {
+    return this.issue(CMD_HOLD, tick, ids, 0, 0);
   }
 
   /**

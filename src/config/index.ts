@@ -2,6 +2,7 @@ import { ARENA } from './arena';
 import { ARRIVAL, type ArrivalConfig } from './arrival';
 import { DEFAULT_SIZING, POPULATIONS, type PopulationName, type Sizing } from './presets';
 import { RACER, RACER_SCALED_KEYS, type RacerConfig } from './racer';
+import { ROLES, type RolesConfig } from './roles';
 import { ORDERS, SIM_RULES, type MatchRules, type OrdersConfig } from './rules';
 import { SIM } from './sim';
 
@@ -14,6 +15,8 @@ export interface MatchConfig {
   readonly rules: MatchRules;
   readonly orders: OrdersConfig;
   readonly racer: RacerConfig;
+  /** Specialist roles and the Hold order (Phase 1C.1A.3). */
+  readonly roles: RolesConfig;
   readonly sim: typeof SIM;
   readonly perTeam: number;
   readonly preset: PopulationName;
@@ -29,7 +32,7 @@ export interface MatchConfig {
 export function buildMatchConfig(
   preset: PopulationName,
   sizing: Sizing = DEFAULT_SIZING,
-  overrides: { perTeam?: number; rules?: MatchRules } = {},
+  overrides: { perTeam?: number; rules?: MatchRules; roles?: RolesConfig } = {},
 ): MatchConfig {
   const def = POPULATIONS[preset];
   const scale = sizing === 'scaled' ? def.racerScale : 1;
@@ -41,6 +44,7 @@ export function buildMatchConfig(
     rules: overrides.rules ?? SIM_RULES,
     orders: ORDERS,
     racer,
+    roles: overrides.roles ?? ROLES,
     sim: SIM,
     perTeam: overrides.perTeam ?? def.perTeam,
     preset,
@@ -53,5 +57,6 @@ export { ARENA } from './arena';
 export { ARRIVAL } from './arrival';
 export { INTERNAL_POPULATIONS, PLAYABLE_PRESETS, POPULATIONS } from './presets';
 export { RACER } from './racer';
+export { ROLES, type RolesConfig } from './roles';
 export { MATCH_RULES, ORDERS, SIM_RULES, type MatchRules } from './rules';
-export { LOOP, SIM } from './sim';
+export { LOOP, SIM, TANGENT_TIE_EPSILON } from './sim';

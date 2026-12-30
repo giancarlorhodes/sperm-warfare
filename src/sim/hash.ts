@@ -9,7 +9,8 @@ const FNV_PRIME = 0x01000193;
 
 /** Continue an FNV-1a hash over the raw bytes of a typed array. */
 export function fnv1a(
-  data: Float32Array | Float64Array | Int32Array | Int16Array | Uint32Array | Uint8Array,
+  data:
+    Float32Array | Float64Array | Int32Array | Int16Array | Uint32Array | Uint16Array | Uint8Array,
   h: number = FNV_OFFSET,
 ): number {
   const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);

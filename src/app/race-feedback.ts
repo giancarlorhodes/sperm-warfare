@@ -2,7 +2,9 @@
  * Race feedback for the player (read-only derived display data; never
  * mutates the world and never influences the simulation).
  *
- * - Nearest to egg: per team, the alive SWIMMING swimmer with the smallest
+ * - Nearest to egg: per team, the swimmer that could win (the simulation's
+ *   own isEligibleRacer: an alive, swimming Racer, never a Blocker, a morphing
+ *   unit or a contact-blocked unit) with the smallest
  *   straight-line distance to touching the egg membrane, i.e. to the same
  *   circle (membraneRadius + racer.radius) the victory rule uses. Ties go to
  *   the lower ID. This is exactly what it says: tissue can make the actual
@@ -16,7 +18,7 @@
  * the group centroids only while the player team has active Move orders: at
  * most 3 O(capacity) passes per tick, over typed arrays, with no allocation.
  */
-import { ORDER_MOVE, STATE_SWIMMING, TEAM_COUNT, type World } from '../sim';
+import { isEligibleRacer, ORDER_MOVE, TEAM_COUNT, type World } from '../sim';
 
 /** Straight-line distance from unit i to touching the membrane (0 when touching). */
 export function membraneDistance(world: World, i: number): number {
@@ -25,14 +27,14 @@ export function membraneDistance(world: World, i: number): number {
   return Math.max(0, d - (a.membraneRadius + world.config.racer.radius));
 }
 
-/** Unit of `team` nearest to touching the membrane, or -1 if none is swimming. */
+/** Eligible Racer of `team` nearest to touching the membrane, or -1 if there is none. */
 export function nearestToMembrane(world: World, team: number): number {
   const a = world.arena;
-  const { posX, posY, alive, state } = world;
+  const { posX, posY } = world;
   let best = -1;
   let bestD2 = Infinity;
   for (let i = 0; i < world.capacity; i++) {
-    if (world.team[i] !== team || alive[i] === 0 || state[i] !== STATE_SWIMMING) continue;
+    if (world.team[i] !== team || !isEligibleRacer(world, i)) continue;
     const dx = posX[i] - a.eggX;
     const dy = posY[i] - a.eggY;
     const d2 = dx * dx + dy * dy;

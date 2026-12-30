@@ -34,6 +34,7 @@ describe('simulation is independent of rendering settings', () => {
     const keys = Object.keys(buildMatchConfig('reference'));
     // 'arrival' (1B.4) is simulation config: the demonstration orbit bands.
     // 'rules' and 'orders' (1C.1) are simulation config: match policy and Move orders.
+    // 'roles' (1C.1A.3) is simulation config: Blocker, Hold and anti-lockdown tuning.
     expect(keys.sort()).toEqual(
       [
         'arena',
@@ -43,6 +44,7 @@ describe('simulation is independent of rendering settings', () => {
         'preset',
         'racer',
         'racerScale',
+        'roles',
         'rules',
         'sim',
         'sizing',

@@ -17,6 +17,13 @@ export const SIM = {
   collisionIterations: 4,
 } as const;
 
+/**
+ * Slide-tangent near-tie interval (A.1.3 Stage 5, tie2): |t . direction| below
+ * this is treated as a tie and resolved by the team's canonical rotation sense
+ * (src/sim/tangent.ts). A correctness constant for mirror fairness, not tuning.
+ */
+export const TANGENT_TIE_EPSILON = 1e-6;
+
 /** Real-time loop settings (app layer; not part of the deterministic simulation). */
 export const LOOP = {
   /** Maximum simulation ticks run in one rendered frame; extra backlog is dropped. */

@@ -34,6 +34,38 @@ export const ORDER_MOVE = 1;
  * waypoint in sight first swims to a clear rim point beside the tissue.
  */
 export const ORDER_RECOVER = 2;
+/**
+ * Hold (Phase 1C.1A.3): station-keep at the anchor (orders.slotX/slotY, the
+ * unit's position when the command applied) until orders.holdUntil.
+ */
+export const ORDER_HOLD = 3;
+
+/** Unit roles (roles.role). Every match starts with 100% Racers. */
+export const ROLE_RACER = 0;
+export const ROLE_BLOCKER = 1;
+
+/** Why a Morph or Hold request for a unit was rejected (roles.*Rejected[team * REJECT_COUNT + reason]). */
+export const REJECT_CAPACITY = 0;
+/** Morph: already a Blocker or morphing. Hold: already holding (refresh is not allowed). */
+export const REJECT_ALREADY = 1;
+/** Inside the egg keep-out ring (Blockers and morphing units only). */
+export const REJECT_KEEPOUT = 2;
+/** Hold only: the unit's Hold cooldown has not finished. */
+export const REJECT_COOLDOWN = 3;
+export const REJECT_COUNT = 4;
+
+/** "No role change yet" for roles.roleChangeStep (never equals a real step index). */
+export const NO_STEP = -2147483648;
+
+/** Enclosure episode states (roles.encState; A.1.2, sim/emergency.ts). */
+export const ENC_NONE = 0;
+export const ENC_ACTIVE = 1;
+/** The emergency budget is spent: no more emergency grants until physical clearance. */
+export const ENC_EXHAUSTED = 2;
+
+/** Kind of a soft-passage window (roles.passKind). */
+export const PASS_NORMAL = 0;
+export const PASS_EMERGENCY = 1;
 
 /** How an order ended (orders.outcomes index; developer diagnostics). */
 export const OUTCOME_COMPLETED = 0;
@@ -94,6 +126,26 @@ export interface OrderState {
   active: number;
   /** Per team: units following a player Move order (excludes internal recovery moves). */
   readonly activeMoves: Int32Array;
+  /** Per team: units currently holding (ORDER_HOLD). */
+  readonly holding: Int32Array;
+  /** Hold: the tick at which the unit's Hold ends (valid while order === ORDER_HOLD). */
+  readonly holdUntil: Int32Array;
+  /** A unit cannot start a Hold before this tick (cooldown after any Hold ends). */
+  readonly holdCooldownUntil: Int32Array;
+  /**
+   * F1 (A.1.3 Stage 5): 1 while the unit's CURRENT Hold was accepted in the
+   * same tick as its CURRENT Morph (either order, no accepted Move/Resume for
+   * the unit in between). Implies ORDER_HOLD and morphing. A failed paired
+   * Morph releases this Hold (step.ts onRollback). Persistent: in hashOrders.
+   */
+  readonly paired: Uint8Array;
+  /**
+   * F1 scratch (never hashed): tick of pairBits, and the PAIR_* bits of the
+   * commands accepted for the unit in that tick so far (pairing.ts). Read only
+   * while pairTick === world.tick, during applyCommands; -1 after a reset.
+   */
+  readonly pairTick: Int32Array;
+  readonly pairBits: Uint8Array;
   /** Incremented whenever orders or groups change (renderers redraw markers). */
   version: number;
 
@@ -126,6 +178,152 @@ export interface OrderState {
   readonly scratchKey: Float64Array;
   readonly scratchSlot: Int32Array;
   readonly scratchSlotKey: Float64Array;
+}
+
+/**
+ * Specialist roles (Phase 1C.1A.3). A morph is a ROLE transition, independent
+ * of the unit's order. While no unit is a Blocker or morphing (bodies === 0),
+ * every role pass is skipped and the all-Racer simulation is bit-identical to
+ * earlier phases.
+ */
+export interface RoleState {
+  readonly role: Uint8Array;
+  /** 1 while morphing (Racer -> Blocker). A morphing unit can no longer win. */
+  readonly morphing: Uint8Array;
+  /** 1 for a Blocker or morphing unit: a "specialist body" handled by sim/contacts.ts. */
+  readonly body: Uint8Array;
+  /** Body radius (Racer radius, growing to the Blocker radius while morphing). */
+  readonly radius: Float64Array;
+  /** Morph progress in ticks of growth (0..morphTicks). */
+  readonly morphProgress: Uint16Array;
+  /** Consecutive ticks without room to grow; the morph fails at morphStallTicks. */
+  readonly morphStall: Uint8Array;
+  /**
+   * 1 after a failed morph rolled a unit back inside the egg contact circle:
+   * it cannot register a contact until a tick ends with it outside (no phantom contact).
+   */
+  readonly contactBlocked: Uint8Array;
+  /**
+   * Step index t (world.tick while step t ran) of the unit's last role change
+   * (morph accepted, completed or rolled back); NO_STEP if none. A unit whose
+   * role changed in the step that just finished (world.tick - 1) is not
+   * eligible to win in that step (FC2).
+   */
+  readonly roleChangeStep: Int32Array;
+  /**
+   * Anti-lockdown: the unit squeezes through Blockers (soft contact only)
+   * during steps passFrom <= step < passUntil (see obstructsAt).
+   */
+  readonly passUntil: Int32Array;
+  readonly passFrom: Int32Array;
+  /** Blocked episode: start tick (NO_STEP = none), last contact/deflection tick, net progress (wu). */
+  readonly epStart: Int32Array;
+  readonly epLast: Int32Array;
+  readonly epProgress: Float64Array;
+  /** Tick since which the unit has been continuously blocked without real progress (NO_STEP = free). */
+  readonly blockedSince: Int32Array;
+  /** Consecutive steps the unit ended with an unresolved overlap (A3). */
+  readonly unresolvedTicks: Uint8Array;
+  /**
+   * Enclosure episode (A.1.2, sim/emergency.ts): ENC_NONE, ENC_ACTIVE or
+   * ENC_EXHAUSTED. Starts at the first unresolved hard step; ends ONLY when
+   * the Racer is physically clear of every relevant body on the final
+   * geometry of a step.
+   */
+  readonly encState: Uint8Array;
+  /** Emergency passages granted in the current enclosure episode (<= emergencyMaxPerEpisode). */
+  readonly emergCount: Uint8Array;
+  /** Kind of the unit's current/last pass window: PASS_NORMAL or PASS_EMERGENCY. */
+  readonly passKind: Uint8Array;
+  /** Autonomous Blockers station-keep around this point. */
+  readonly stationX: Float32Array;
+  readonly stationY: Float32Array;
+
+  /** Per team counts. */
+  readonly blockers: Int32Array;
+  readonly morphingCount: Int32Array;
+  readonly morphAccepted: Int32Array;
+  readonly morphCompleted: Int32Array;
+  readonly morphFailed: Int32Array;
+  readonly holdAccepted: Int32Array;
+  readonly holdExpired: Int32Array;
+  /** [team * REJECT_COUNT + reason]. */
+  readonly morphRejected: Int32Array;
+  readonly holdRejected: Int32Array;
+  /** Blockers + morphing units, both teams (0 = all role passes skipped). */
+  bodies: number;
+  /** Contact corrections discarded because the corrected position was not clear of tissue. */
+  contactDiscarded: number;
+  /** Racers moved back along their step (midpoint or start) by the squeeze fallback. */
+  contactBackoffs: number;
+  /** Racers separated by the full-overlap push (when no back-off candidate was valid). */
+  contactSeparations: number;
+  /** Racer-steps that ended with an overlap above contactSlack (none valid). */
+  contactUnresolved: number;
+  /** Longest run of consecutive unresolved steps for any Racer. */
+  maxUnresolvedTicks: number;
+  /** Largest Racer-vs-obstructing-body overlap left after contact resolution (wu). */
+  maxResidual: number;
+  /** Bodies projected out of the egg keep-out ring / returned to prev because they could not be. */
+  keepOutProjections: number;
+  keepOutFallbacks: number;
+  /** Anti-lockdown squeeze-throughs granted. */
+  passGrants: number;
+  /** Longest continuous blocked-without-progress time (ticks) of any Racer; not capped by the trigger. */
+  maxBlockedTicks: number;
+  /** Racers with an open enclosure episode (ENC_ACTIVE or ENC_EXHAUSTED); gates updateEmergency. */
+  encActive: number;
+  /** Diagnostic counters (A.1.2; hashed like the other counters). */
+  emergencyGrants: number;
+  /** Emergency passages refused because the episode budget was spent. */
+  emergencyDenied: number;
+  /** Held Racers re-anchored where they escaped (HD-R3). */
+  emergencyReanchors: number;
+  /** Enclosure episodes ended by verified physical clearance. */
+  encEscapes: number;
+  /** Normal anti-lockdown grants replaced by an emergency grant in the same step. */
+  normalSuperseded: number;
+  /** Incremented whenever roles or holds change (renderers redraw). */
+  version: number;
+
+  // Scratch (never hashed).
+  readonly query: Int32Array;
+  readonly corrX: Float64Array;
+  readonly corrY: Float64Array;
+  /** 1 = corrected this tick (in `touched`); 2 = also hard-contacted by a Blocker (pin tracking). */
+  readonly corrMark: Uint8Array;
+  readonly touched: Int32Array;
+  readonly avoidX: Float64Array;
+  readonly avoidY: Float64Array;
+  readonly rankIds: Int32Array;
+  readonly rankKey: Float64Array;
+  /** 1 = this morphing unit grows this tick (updateMorphs pass 1 -> pass 2; cleared in pass 2). */
+  readonly growMark: Uint8Array;
+  /** Units rolled back this step (updateMorphs pass 2 -> pass 3). */
+  readonly rollbackIds: Int32Array;
+  /** 1 = a normal anti-lockdown window is due this step (phase d -> updateEmergency; cleared there). */
+  readonly normalDue: Uint8Array;
+  /** Count of set normalDue entries this step. */
+  normalDueCount: number;
+  /** Unit seek direction this tick (written by steering while bodies exist). */
+  readonly seekX: Float32Array;
+  readonly seekY: Float32Array;
+
+  /**
+   * Outcome history of recent Morph/Hold commands (U2): a preallocated ring of
+   * roles.commandLogSize records, filled when a command applies. Derived player
+   * feedback only: the simulation never reads it and it is not hashed.
+   */
+  readonly cmdSeq: Int32Array;
+  readonly cmdTeam: Int32Array;
+  readonly cmdKind: Int32Array;
+  readonly cmdTick: Int32Array;
+  readonly cmdRequested: Int32Array;
+  readonly cmdAccepted: Int32Array;
+  /** [record * REJECT_COUNT + reason]. */
+  readonly cmdRejected: Int32Array;
+  /** Records written since reset (the ring holds the last commandLogSize). */
+  cmdWritten: number;
 }
 
 /** Competitive result. Stays RESULT_NONE in simulation (demo) mode. */
@@ -253,6 +451,7 @@ export interface World {
 
   readonly stats: SimStats;
   readonly orders: OrderState;
+  readonly roles: RoleState;
   readonly match: MatchState;
 }
 
@@ -384,6 +583,12 @@ export function allocateWorld(config: MatchConfig, arena: Arena): World {
       orderedSince: new Int32Array(capacity).fill(-1),
       active: 0,
       activeMoves: new Int32Array(TEAM_COUNT),
+      holding: new Int32Array(TEAM_COUNT),
+      holdUntil: new Int32Array(capacity),
+      holdCooldownUntil: new Int32Array(capacity),
+      paired: u8(),
+      pairTick: new Int32Array(capacity).fill(-1),
+      pairBits: u8(),
       version: 0,
       groupActive: new Uint8Array(groups),
       groupTeam: new Uint8Array(groups),
@@ -405,6 +610,78 @@ export function allocateWorld(config: MatchConfig, arena: Arena): World {
       scratchKey: new Float64Array(perTeam),
       scratchSlot: new Int32Array(perTeam),
       scratchSlotKey: new Float64Array(perTeam),
+    },
+    roles: {
+      role: u8(),
+      morphing: u8(),
+      body: u8(),
+      radius: new Float64Array(capacity).fill(config.racer.radius),
+      morphProgress: new Uint16Array(capacity),
+      morphStall: u8(),
+      contactBlocked: u8(),
+      roleChangeStep: new Int32Array(capacity).fill(NO_STEP),
+      passUntil: new Int32Array(capacity),
+      passFrom: new Int32Array(capacity),
+      epStart: new Int32Array(capacity).fill(NO_STEP),
+      epLast: new Int32Array(capacity).fill(NO_STEP),
+      epProgress: new Float64Array(capacity),
+      blockedSince: new Int32Array(capacity).fill(NO_STEP),
+      unresolvedTicks: u8(),
+      encState: u8(),
+      emergCount: u8(),
+      passKind: u8(),
+      stationX: f32(),
+      stationY: f32(),
+      blockers: new Int32Array(TEAM_COUNT),
+      morphingCount: new Int32Array(TEAM_COUNT),
+      morphAccepted: new Int32Array(TEAM_COUNT),
+      morphCompleted: new Int32Array(TEAM_COUNT),
+      morphFailed: new Int32Array(TEAM_COUNT),
+      holdAccepted: new Int32Array(TEAM_COUNT),
+      holdExpired: new Int32Array(TEAM_COUNT),
+      morphRejected: new Int32Array(TEAM_COUNT * REJECT_COUNT),
+      holdRejected: new Int32Array(TEAM_COUNT * REJECT_COUNT),
+      bodies: 0,
+      contactDiscarded: 0,
+      contactBackoffs: 0,
+      contactSeparations: 0,
+      contactUnresolved: 0,
+      maxUnresolvedTicks: 0,
+      maxResidual: 0,
+      keepOutProjections: 0,
+      keepOutFallbacks: 0,
+      passGrants: 0,
+      maxBlockedTicks: 0,
+      encActive: 0,
+      emergencyGrants: 0,
+      emergencyDenied: 0,
+      emergencyReanchors: 0,
+      encEscapes: 0,
+      normalSuperseded: 0,
+      version: 0,
+      query: new Int32Array(capacity),
+      corrX: new Float64Array(capacity),
+      corrY: new Float64Array(capacity),
+      corrMark: u8(),
+      touched: new Int32Array(capacity),
+      avoidX: new Float64Array(capacity),
+      avoidY: new Float64Array(capacity),
+      rankIds: new Int32Array(perTeam),
+      rankKey: new Float64Array(perTeam),
+      growMark: u8(),
+      rollbackIds: new Int32Array(capacity),
+      normalDue: u8(),
+      normalDueCount: 0,
+      seekX: f32(),
+      seekY: f32(),
+      cmdSeq: new Int32Array(config.roles.commandLogSize),
+      cmdTeam: new Int32Array(config.roles.commandLogSize),
+      cmdKind: new Int32Array(config.roles.commandLogSize),
+      cmdTick: new Int32Array(config.roles.commandLogSize),
+      cmdRequested: new Int32Array(config.roles.commandLogSize),
+      cmdAccepted: new Int32Array(config.roles.commandLogSize),
+      cmdRejected: new Int32Array(config.roles.commandLogSize * REJECT_COUNT),
+      cmdWritten: 0,
     },
     match: {
       result: RESULT_NONE,
@@ -431,6 +708,12 @@ export function resetOrders(o: OrderState, m: MatchState): void {
   o.orderedSince.fill(-1);
   o.active = 0;
   o.activeMoves.fill(0);
+  o.holding.fill(0);
+  o.holdUntil.fill(0);
+  o.holdCooldownUntil.fill(0);
+  o.paired.fill(0);
+  o.pairTick.fill(-1);
+  o.pairBits.fill(0);
   o.version++;
   o.groupActive.fill(0);
   o.groupTeam.fill(0);
@@ -463,4 +746,72 @@ export function resetStats(stats: SimStats): void {
   stats.orbiting.fill(0);
   stats.absorbed.fill(0);
   stats.bandFill.fill(0);
+}
+
+/** Restores the all-Racer population (used by resetMatch). */
+export function resetRoles(r: RoleState, racerRadius: number): void {
+  r.role.fill(ROLE_RACER);
+  r.morphing.fill(0);
+  r.body.fill(0);
+  r.radius.fill(racerRadius);
+  r.morphProgress.fill(0);
+  r.morphStall.fill(0);
+  r.contactBlocked.fill(0);
+  r.roleChangeStep.fill(NO_STEP);
+  r.passUntil.fill(0);
+  r.passFrom.fill(0);
+  r.epStart.fill(NO_STEP);
+  r.epLast.fill(NO_STEP);
+  r.epProgress.fill(0);
+  r.blockedSince.fill(NO_STEP);
+  r.unresolvedTicks.fill(0);
+  r.encState.fill(0);
+  r.emergCount.fill(0);
+  r.passKind.fill(0);
+  r.stationX.fill(0);
+  r.stationY.fill(0);
+  r.blockers.fill(0);
+  r.morphingCount.fill(0);
+  r.morphAccepted.fill(0);
+  r.morphCompleted.fill(0);
+  r.morphFailed.fill(0);
+  r.holdAccepted.fill(0);
+  r.holdExpired.fill(0);
+  r.morphRejected.fill(0);
+  r.holdRejected.fill(0);
+  r.bodies = 0;
+  r.contactDiscarded = 0;
+  r.contactBackoffs = 0;
+  r.contactSeparations = 0;
+  r.contactUnresolved = 0;
+  r.maxUnresolvedTicks = 0;
+  r.maxResidual = 0;
+  r.keepOutProjections = 0;
+  r.keepOutFallbacks = 0;
+  r.passGrants = 0;
+  r.maxBlockedTicks = 0;
+  r.encActive = 0;
+  r.emergencyGrants = 0;
+  r.emergencyDenied = 0;
+  r.emergencyReanchors = 0;
+  r.encEscapes = 0;
+  r.normalSuperseded = 0;
+  r.normalDue.fill(0);
+  r.normalDueCount = 0;
+  r.version++;
+  // A restarted match numbers its commands from 1 again: no stale confirmations.
+  r.cmdSeq.fill(0);
+  r.cmdTeam.fill(0);
+  r.cmdKind.fill(0);
+  r.cmdTick.fill(0);
+  r.cmdRequested.fill(0);
+  r.cmdAccepted.fill(0);
+  r.cmdRejected.fill(0);
+  r.cmdWritten = 0;
+  r.corrX.fill(0);
+  r.corrY.fill(0);
+  r.corrMark.fill(0);
+  r.growMark.fill(0);
+  r.avoidX.fill(0);
+  r.avoidY.fill(0);
 }

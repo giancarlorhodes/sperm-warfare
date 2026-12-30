@@ -31,6 +31,10 @@ const RING_DY = [0, -1, -1, -1, 0, 0, 1, 1, 1];
  */
 export function sampleSeparationNeighbors(world: World, i: number): number {
   const { posX, posY, perTeam, nbIdx, nbD2, nbKey, state } = world;
+  // Specialist bodies are excluded (sim/contacts.ts handles them exactly);
+  // they still count towards the candidate cap, like orbiters.
+  const skipBodies = world.roles.bodies > 0;
+  const body = world.roles.body;
   const g = world.grid;
   const { cols, rows, cellStart, cellItems } = g;
   const racer = world.config.racer;
@@ -64,7 +68,7 @@ export function sampleSeparationNeighbors(world: World, i: number): number {
       const j = cellItems[start + idx];
       if (j === i) continue;
       candidates++;
-      if (state[j] !== STATE_SWIMMING) continue;
+      if (state[j] !== STATE_SWIMMING || (skipBodies && body[j] === 1)) continue;
       const dx = posX[j] - xi;
       const dy = posY[j] - yi;
       const d2 = dx * dx + dy * dy;

@@ -10,6 +10,7 @@
  * can never be left inside geometry silently.
  */
 import { isClear, TEAM_RED, type Arena } from './arena';
+import { projectFromKeepOut } from './roles';
 import { STATE_SWIMMING, type World } from './world';
 
 /** Extra distance added when pushing a unit out of an obstacle, to avoid re-touching. */
@@ -124,19 +125,23 @@ function creaseCorner(
 }
 
 const scratch = new Float64Array(2);
+const keep = new Float64Array(2);
 
 export function integrate(world: World): void {
   const racer = world.config.racer;
   const dt = 1 / world.config.sim.tickRate;
   const accelStep = racer.accel * dt;
   const decelStep = racer.decel * dt;
-  const r = racer.radius;
+  const racerR = racer.radius;
+  const radius = world.roles.radius;
+  const bodies = world.roles.bodies > 0;
   const iterations = world.config.sim.collisionIterations;
   const { posX, posY, prevX, prevY, headX, headY, speed, desX, desY, desSpeed } = world;
   const { pushX, pushY, turnC, turnS, state, alive, team } = world;
 
   for (let i = 0; i < world.capacity; i++) {
     if (alive[i] === 0 || state[i] !== STATE_SWIMMING) continue;
+    const r = bodies ? radius[i] : racerR;
 
     // --- Turn toward the desired direction by at most the per-tick turn angle.
     let hx = headX[i];
@@ -176,6 +181,23 @@ export function integrate(world: World): void {
 
     // --- Hard constraints with bounded push-out and last-valid fallback.
     if (resolveCollisions(world.arena, nx, ny, r, -hx, -hy, iterations, scratch)) {
+      if (bodies && world.roles.body[i] === 1) {
+        // Specialist bodies: the egg keep-out ring is a hard constraint too
+        // (bounded radial projection; otherwise the last valid position).
+        const moved = projectFromKeepOut(world, scratch[0], scratch[1], r, keep);
+        if (moved > 0) {
+          if (moved <= r && isClear(world.arena, keep[0], keep[1], r)) {
+            world.roles.keepOutProjections++;
+            posX[i] = keep[0];
+            posY[i] = keep[1];
+          } else {
+            world.roles.keepOutFallbacks++;
+            posX[i] = prevX[i];
+            posY[i] = prevY[i];
+          }
+          continue;
+        }
+      }
       posX[i] = scratch[0];
       posY[i] = scratch[1];
     } else {

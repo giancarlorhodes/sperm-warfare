@@ -30,6 +30,7 @@ import {
   allocateWorld,
   NO_BAND,
   resetOrders,
+  resetRoles,
   resetStats,
   STATE_SWIMMING,
   type World,
@@ -69,6 +70,7 @@ export function resetMatch(world: World, seed: number): void {
   world.orbitOmega.fill(0);
   world.arrivalTick.fill(-1);
   resetOrders(world.orders, world.match);
+  resetRoles(world.roles, world.config.racer.radius);
 }
 
 /**
@@ -309,6 +311,11 @@ export function hashOrders(world: World): number {
     o.groupIssueTick,
     o.groupSeq,
     o.outcomes,
+    // A.1.3 Stage 5 (F1): the persistent pairing flag decides a future
+    // release, so it is hashed. This changes the hashOrders schema: values are
+    // not comparable with earlier checkpoints (hashWorld is unchanged).
+    // pairTick / pairBits are within-tick scratch and are not hashed.
+    o.paired,
   ]) {
     h = fnv1a(arr, h);
   }

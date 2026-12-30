@@ -13,14 +13,27 @@
  * OUTCOME_INVALID) if out of range, of another team (so a command can never
  * order enemy units), dead or not swimming. IDs are normalised in place
  * (ascending, unique); the app already issues them that way.
+ *
+ * Phase 1C.1A.3 adds CMD_MORPH (Racer -> Blocker, see roles.ts) and CMD_HOLD
+ * (station-keep at the current position, see orders.ts). Their per-unit
+ * rejections (capacity, already, keep-out, cooldown) are counted by reason in
+ * world.roles; a command whose every unit is rejected counts as rejected.
+ * Each applied Morph/Hold command also leaves one record in the outcome ring
+ * (world.roles.cmd*, read with findCommandOutcome): the authoritative result
+ * the app shows as "confirmed". The simulation never reads that ring.
  */
 import { TEAM_COUNT } from './arena';
-import { applyMove, applyResume } from './orders';
-import { OUTCOME_INVALID, RESULT_NONE, STATE_SWIMMING, type World } from './world';
+import { applyHold, applyMove, applyResume } from './orders';
+import { applyMorph } from './roles';
+import { OUTCOME_INVALID, REJECT_COUNT, RESULT_NONE, STATE_SWIMMING, type World } from './world';
 
 export const CMD_MOVE = 1;
 export const CMD_RESUME = 2;
-export type CommandKind = typeof CMD_MOVE | typeof CMD_RESUME;
+/** Convert the selected Racers to Blockers (partial acceptance up to the cap). */
+export const CMD_MORPH = 3;
+/** Hold position for roles.hold.seconds. */
+export const CMD_HOLD = 4;
+export type CommandKind = typeof CMD_MOVE | typeof CMD_RESUME | typeof CMD_MORPH | typeof CMD_HOLD;
 
 export interface Command {
   /** Tick at which the command is applied (the world.tick value before that step). */
@@ -31,12 +44,51 @@ export interface Command {
   readonly kind: CommandKind;
   /** Unit IDs (stable array indices). */
   readonly ids: Int32Array;
-  /** Move destination in world units (ignored for CMD_RESUME). */
+  /** Move destination in world units (ignored by every other kind). */
   readonly x: number;
   readonly y: number;
 }
 
 export const NO_COMMANDS: readonly Command[] = [];
+
+const rejectBefore = new Int32Array(REJECT_COUNT);
+
+/** Writes the outcome of one applied Morph/Hold command into the ring. */
+function recordOutcome(world: World, cmd: Command, requested: number, accepted: number): void {
+  const r = world.roles;
+  const size = r.cmdSeq.length;
+  if (size === 0) return;
+  const slot = r.cmdWritten % size;
+  r.cmdSeq[slot] = cmd.seq;
+  r.cmdTeam[slot] = cmd.team;
+  r.cmdKind[slot] = cmd.kind;
+  r.cmdTick[slot] = world.tick;
+  r.cmdRequested[slot] = requested;
+  r.cmdAccepted[slot] = accepted;
+  const rej = cmd.kind === CMD_MORPH ? r.morphRejected : r.holdRejected;
+  const base = cmd.team * REJECT_COUNT;
+  for (let k = 0; k < REJECT_COUNT; k++) {
+    r.cmdRejected[slot * REJECT_COUNT + k] = rej[base + k] - rejectBefore[k];
+  }
+  r.cmdWritten++;
+}
+
+/**
+ * Ring slot holding the outcome of the Morph/Hold command (team, seq), or -1
+ * if it has not been applied yet, was never a role command, or has been
+ * evicted by newer records (never another command's record). The ring is
+ * cleared on reset, so a restarted match never matches an earlier match.
+ */
+export function findCommandOutcome(world: World, team: number, seq: number): number {
+  const r = world.roles;
+  const size = r.cmdSeq.length;
+  const held = Math.min(r.cmdWritten, size);
+  for (let k = 1; k <= held; k++) {
+    const slot = (r.cmdWritten - k) % size;
+    if (r.cmdSeq[slot] === seq && r.cmdTeam[slot] === team) return slot;
+  }
+  return -1;
+}
 
 /** Sorts ids ascending and removes duplicates in place. Returns the unique count. */
 export function normalizeIds(ids: Int32Array): number {
@@ -61,7 +113,14 @@ function applyCommand(world: World, cmd: Command): boolean {
   const o = world.orders;
   if (!world.config.rules.commands || world.match.result !== RESULT_NONE) return false;
   if (cmd.team < 0 || cmd.team >= TEAM_COUNT || (cmd.team | 0) !== cmd.team) return false;
-  if (cmd.kind !== CMD_MOVE && cmd.kind !== CMD_RESUME) return false;
+  if (
+    cmd.kind !== CMD_MOVE &&
+    cmd.kind !== CMD_RESUME &&
+    cmd.kind !== CMD_MORPH &&
+    cmd.kind !== CMD_HOLD
+  ) {
+    return false;
+  }
   if (cmd.kind === CMD_MOVE && (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.y))) return false;
 
   // Validate IDs into scratch (keeps order: normalised ascending).
@@ -80,12 +139,28 @@ function applyCommand(world: World, cmd: Command): boolean {
     if (ok) valid[n++] = i;
     else o.outcomes[OUTCOME_INVALID]++;
   }
-  if (n === 0) return false;
+  const role = cmd.kind === CMD_MORPH || cmd.kind === CMD_HOLD;
+  if (role) {
+    const rej = cmd.kind === CMD_MORPH ? world.roles.morphRejected : world.roles.holdRejected;
+    for (let k = 0; k < REJECT_COUNT; k++) rejectBefore[k] = rej[cmd.team * REJECT_COUNT + k];
+  }
+  if (n === 0) {
+    if (role) recordOutcome(world, cmd, 0, 0);
+    return false;
+  }
   // applyMove reuses scratchIds for sorting, so hand it a stable copy of the IDs.
   const ids = valid.slice(0, n);
   if (cmd.kind === CMD_RESUME) {
     applyResume(world, ids, n);
     return true;
+  }
+  if (role) {
+    const accepted =
+      cmd.kind === CMD_MORPH
+        ? applyMorph(world, ids, n, cmd.team)
+        : applyHold(world, ids, n, cmd.team);
+    recordOutcome(world, cmd, n, accepted);
+    return accepted > 0;
   }
   return applyMove(world, ids, n, cmd.team, cmd.seq, cmd.x, cmd.y);
 }

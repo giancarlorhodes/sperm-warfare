@@ -73,7 +73,13 @@ export function describeSwimmer(world: World, i: number, playerTeam: number): st
 /** Nearest swimmer of `team` to the membrane in the frozen state, as text. */
 function nearestText(world: World, team: number): string {
   const i = nearestToMembrane(world, team);
-  if (i < 0) return `No ${TEAM_NAMES[team]} swimmers were left.`;
+  if (i < 0) {
+    // All-Racer matches: unchanged text. With specialists, swimmers can remain
+    // although none of them could win.
+    return world.roles.bodies > 0 && swimmingCount(world, team) > 0
+      ? `No eligible ${TEAM_NAMES[team]} Racers were left.`
+      : `No ${TEAM_NAMES[team]} swimmers were left.`;
+  }
   const d = formatDistance(membraneDistance(world, i));
   return `Nearest ${TEAM_NAMES[team]} swimmer at the finish: ${d} from the membrane (straight line).`;
 }
@@ -92,7 +98,14 @@ export function summarizeResult(
   let title = 'DRAW';
   if (m.result === RESULT_DRAW) {
     if (m.reason === REASON_NO_RACERS) {
-      lines.push('Neither army had a swimmer left to reach the egg.');
+      // All-Racer matches: unchanged text. With specialists, swimmers can be
+      // left that are not eligible Racers (Blockers cannot win).
+      lines.push(
+        world.roles.bodies > 0 &&
+          swimmingCount(world, TEAM_BLUE) + swimmingCount(world, TEAM_RED) > 0
+          ? 'Neither army had an eligible Racer left to reach the egg.'
+          : 'Neither army had a swimmer left to reach the egg.',
+      );
     } else if (m.reason === REASON_TIME_LIMIT) {
       lines.push(
         `Time limit (${clockText(world.config.rules.timeLimitSeconds * rate, rate)} simulated) reached with no contact.`,
