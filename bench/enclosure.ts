@@ -49,6 +49,23 @@ export const ENCLOSURE_SEEDS: readonly number[] = [20261221, 1, 2, 3];
 export const ENCLOSURE_TICK = 190;
 const MAX_TICKS = 20000;
 
+/**
+ * A scripted player action: at world.tick === tick, box-select the world
+ * rectangle (x0, y0)-(x1, y1) (no shift), press Morph, and press Hold too if
+ * `hold`. The default is the enclosure procedure; A.1.4 closure reuses the
+ * same measured run for the frozen player scenarios (bench/player-scenarios.ts).
+ */
+export interface MorphScript {
+  readonly tick: number;
+  readonly box: readonly [number, number, number, number];
+  readonly hold: boolean;
+}
+export const ENCLOSURE_SCRIPT: MorphScript = {
+  tick: ENCLOSURE_TICK,
+  box: [1920, 1670, 2070, 1960],
+  hold: true,
+};
+
 export interface EnclosureTrial {
   readonly preset: PresetName;
   readonly seed: number;
@@ -56,6 +73,8 @@ export interface EnclosureTrial {
   readonly result: number;
   readonly endTick: number;
   readonly selected: number;
+  /** The script's Morph produced a command (A.1.4 closure integrity guard). */
+  readonly morphIssued: boolean;
   readonly requested: number;
   readonly accepted: number;
   readonly rejectedCapacity: number;
@@ -101,6 +120,7 @@ export function runEnclosureTrial(
   preset: PresetName,
   seed: number,
   onStep?: (w: World, audit: Float64Array) => void,
+  script: MorphScript = ENCLOSURE_SCRIPT,
 ): EnclosureTrial {
   const w = createMatch(buildMatchConfig(preset, 'scaled', { rules: MATCH_RULES }), seed);
   const cam = camera();
@@ -124,17 +144,18 @@ export function runEnclosureTrial(
   // Same simulation as step(w, commands); also classifies every Hold outcome.
   const release = new ReleaseObserver(w.capacity);
   while (w.match.result === RESULT_NONE && w.tick < MAX_TICKS) {
-    if (w.tick === ENCLOSURE_TICK) {
+    if (w.tick === script.tick) {
+      const [x0, y0, x1, y1] = script.box;
       c.box(
-        cam.worldToScreenX(1920),
-        cam.worldToScreenY(1670),
-        cam.worldToScreenX(2070),
-        cam.worldToScreenY(1960),
+        cam.worldToScreenX(x0),
+        cam.worldToScreenY(y0),
+        cam.worldToScreenX(x1),
+        cam.worldToScreenY(y1),
         false,
       );
       selected = c.selection.count;
       morphCmd = c.morph().command;
-      c.hold();
+      if (script.hold) c.hold();
     }
     const before = w.roles.contactUnresolved;
     release.step(w, c.commandsForStep());
@@ -170,6 +191,7 @@ export function runEnclosureTrial(
     result: w.match.result,
     endTick: w.tick,
     selected,
+    morphIssued: morphCmd !== null,
     requested,
     accepted: r.morphAccepted[TEAM_BLUE],
     rejectedCapacity: r.morphRejected[rej + REJECT_CAPACITY],

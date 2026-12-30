@@ -293,10 +293,21 @@ describe('A1/A3: dense cluster (30 held Blockers, 100 Racers of both teams)', ()
     }
     return { w, settled, unresolved, tissue, keepOut };
   }
+  // A.1.4 closure: one run per variant (held and no-Hold kept separate),
+  // shared by every test below; dense() is deterministic and never mutated.
+  const denseCache = new Map<boolean, ReturnType<typeof dense>>();
+  function denseRun(hold: boolean): ReturnType<typeof dense> {
+    let d = denseCache.get(hold);
+    if (!d) {
+      d = dense(hold);
+      denseCache.set(hold, d);
+    }
+    return d;
+  }
 
   it('safety holds: tissue, keep-out, settled residual; anti-lockdown frees enclosed Racers', () => {
     for (const hold of [false, true]) {
-      const d = dense(hold);
+      const d = denseRun(hold);
       expect(d.w.roles.blockers[0] + d.w.roles.morphFailed[0]).toBe(30);
       expect(d.tissue).toBe(0);
       expect(d.keepOut).toBe(0);
@@ -318,37 +329,52 @@ describe('A1/A3: dense cluster (30 held Blockers, 100 Racers of both teams)', ()
   // accepted; HD-R4 Open category): measured, now including step 0, as
   // HELD_OVERLAP below - it.fails plus a worsening guard (A12-06).
   it('U3 10-tick bound in an enclosing cluster, without Hold', () => {
-    expect(dense(false).w.roles.maxUnresolvedTicks).toBeLessThanOrEqual(10);
+    expect(denseRun(false).w.roles.maxUnresolvedTicks).toBeLessThanOrEqual(10);
   });
   it('U3 10-tick bound in an enclosing cluster, held', () => {
-    expect(dense(true).w.roles.maxUnresolvedTicks).toBeLessThanOrEqual(10);
+    expect(denseRun(true).w.roles.maxUnresolvedTicks).toBeLessThanOrEqual(10);
   });
   it.fails(
     `U3 unresolved overlap <= Racer radius in a held enclosing cluster (OPEN, inherited: ${HELD_OVERLAP})`,
     () => {
-      const v = dense(true).unresolved;
+      const v = denseRun(true).unresolved;
       if (!Number.isFinite(v) || v <= 0) return; // invalid setup must not satisfy it.fails
       expect(v).toBeLessThanOrEqual(tactical.racer.radius);
     },
   );
   it(`held enclosing cluster: inherited unresolved overlap does not worsen past ${HELD_OVERLAP}`, () => {
-    expect(dense(true).unresolved).toBeLessThanOrEqual(HELD_OVERLAP + 2e-4);
+    expect(denseRun(true).unresolved).toBeLessThanOrEqual(HELD_OVERLAP + 2e-4);
   });
   // R6 dense conversion guard (approved: >= 90% of A.1.1 = 18 without Hold,
   // 10 held). Held: 13 (met). Without Hold: 13 - BREACHED (stop condition 6,
   // NOT an approved Open category; reported for a human decision). Isolated
   // by measurement: R1's pass-3 rollback order alone gives 14, emergency
   // passage 13; reverting R1 restores 18. it.fails keeps the breach visible.
+  // HD-1 (A.1.4 Readiness Closure, human-approved): this artificial,
+  // directly placed fixture is a historical engineering STRESS BENCHMARK.
+  // Historical target >= 17 (A.1.1 measured 18): UNMET, kept below as it.fails;
+  // it no longer gates A.2. Current measured baseline: 13. Approved stress
+  // non-regression floor: >= 13 (ordinary test below). The 18 -> 13 attribution
+  // above is provisional (supported only by a prior-session transcript record).
+  // Realistic Battle-density player scenarios can still convert poorly
+  // (A.1.4: 34-43% of resolved Morphs). Nothing here shows the congestion is
+  // solved. If >= 17 is ever met, the it.fails turns red: review it and
+  // convert it to an ordinary test.
   it('dense conversion guard, held (>= 9 of A.1.1 10)', () => {
-    expect(dense(true).w.roles.blockers[0]).toBeGreaterThanOrEqual(9);
+    expect(denseRun(true).w.roles.blockers[0]).toBeGreaterThanOrEqual(9);
   });
   it.fails('dense conversion guard, without Hold (>= 17 of A.1.1 18; BREACHED: 13)', () => {
-    const d = dense(false);
+    const d = denseRun(false);
     if (d.w.roles.blockers[0] + d.w.roles.morphFailed[0] !== 30) return; // invalid setup
     expect(d.w.roles.blockers[0]).toBeGreaterThanOrEqual(17);
   });
+  it('dense conversion stress floor, without Hold (>= 13; approved HD-1 non-regression floor; historical target >= 17 remains unmet)', () => {
+    const d = denseRun(false);
+    expect(d.w.roles.blockers[0] + d.w.roles.morphFailed[0], 'Morph accounting').toBe(30);
+    expect(d.w.roles.blockers[0], 'dense no-Hold completed').toBeGreaterThanOrEqual(13);
+  });
   it('unresolved overlap stays within the Racer radius without Hold', () => {
-    expect(dense(false).unresolved).toBeLessThanOrEqual(tactical.racer.radius);
+    expect(denseRun(false).unresolved).toBeLessThanOrEqual(tactical.racer.radius);
   });
 });
 

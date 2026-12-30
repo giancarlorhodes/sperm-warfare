@@ -5,7 +5,9 @@ science-inspired mechanics and a dark, cinematic, bioluminescent visual aestheti
 
 Two armies race to a single egg. Redirect swarms, hold chokepoints and escort racers around the flank.
 
-**Status:** Milestone 1, Phase 1B.4 (interactive autonomous demonstration: orbital arrival at the egg, pause, speed, restart, settings, help and a player-facing HUD). Watchable, not yet playable: direct army control arrives in Phase 1C.
+**Play it:** <https://giancarlorhodes.github.io/sperm-warfare/>
+
+**Status:** Milestone 1, Phase 1C.1A.3. A playable browser-based RTS prototype: autonomous racing armies, player selection and movement commands. Blocker and Hold mechanics are under development and are not yet available through normal player controls.
 
 **New here? Read [HOW_TO_PLAY.md](HOW_TO_PLAY.md).**
 
