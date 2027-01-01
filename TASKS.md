@@ -1,7 +1,10 @@
 # Tasks
 
 **Statuses:** `TODO` · `IN PROGRESS` · `READY FOR REVIEW` · `BLOCKED` · `DONE`
-**Owners:** `claude` (implementation) · `codex` (review, performance, testing) · `human` (approval, commits)
+**Owners:** `claude` (implementation) · `codex` (review, performance, testing) · `human` (approval and exclusive control of all Git operations)
+
+**Only the human runs Git commands.** Codex and Claude Code may suggest them only.
+This includes read-only and indirect Git calls. See [the shared rules](AGENTS.md#human-only-git-control).
 
 A task is `DONE` only after its acceptance criteria have been verified by review.
 

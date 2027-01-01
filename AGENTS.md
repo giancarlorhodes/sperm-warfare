@@ -4,7 +4,28 @@ These rules apply to every AI coding agent working in this repository (Claude Co
 The design reference is [architecture.md](architecture.md); the work queue is [TASKS.md](TASKS.md).
 Do not change architecture.md design decisions without explicit human approval.
 
+## Human-only Git control
+
+**Only the human runs Git commands.** Codex, Claude Code and all other agents may suggest
+commands and commit messages in chat. The human decides what to run and executes each command.
+This rule applies in every mode, including Auto Mode, even after plan approval or a request to
+save, commit, push or deploy.
+
+- Never run any Git command, including read-only checks such as `git status`, `git diff`,
+  `git log`, `git rev-parse`, `git ls-files` and `git check-ignore`.
+- Never perform Git operations through an IDE, terminal, script, hook, library, API, automation
+  or another agent. Never edit Git metadata or the index, trigger a push or start a deployment.
+- Check scripts before running them. If a tool invokes Git, leave that command to the human.
+  Vite currently calls Git for build IDs and the archive tests call Git for tracking checks.
+  This also applies to development, preview, build and test commands that load that configuration.
+- Read ordinary project files directly. When Git output is needed, suggest the command and ask
+  the human to share its output. Label suggested commands as unexecuted and report pending checks.
+- The primary branch is `main`. Keep secrets, `.env*` files and `.claude/settings.local.json` private.
+
 ## Commands
+
+The table describes project commands. The human-only Git rule takes precedence over every
+instruction to run a command, including validation and benchmarks.
 
 | Command                                   | Purpose                                                       |
 | ----------------------------------------- | ------------------------------------------------------------- |
@@ -56,10 +77,3 @@ scenario, p50/p95 tick ms, frame ms/FPS, and build ID. Label targets as targets 
 - Task statuses: `TODO`, `IN PROGRESS`, `READY FOR REVIEW`, `BLOCKED`, `DONE`.
 - Implementers set `READY FOR REVIEW`. A task becomes `DONE` only after its acceptance criteria are verified by review.
 - When blocked, set `BLOCKED` and write the reason in the task row.
-
-## Git
-
-- Primary branch: `main`.
-- Do **not** commit, amend, push, create remotes, publish or deploy. The human reviews and commits.
-- Propose a commit message in the change summary instead.
-- Never commit secrets, `.env*` files or `.claude/settings.local.json`.

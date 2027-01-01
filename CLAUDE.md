@@ -2,6 +2,11 @@
 
 # Claude Code notes
 
+**Only the human runs Git commands.** Claude Code and Codex may suggest commands in chat.
+Never execute them, even for read-only checks or in Auto Mode. This includes indirect Git
+calls through scripts, IDE actions, tools and delegated work. Follow the human-only Git
+control section in AGENTS.md before running any development or verification command.
+
 Claude Code is the primary implementation agent for Milestone 1. Codex reviews.
 
 - Before starting a phase, propose a file plan and wait for approval. Stop at each phase gate
