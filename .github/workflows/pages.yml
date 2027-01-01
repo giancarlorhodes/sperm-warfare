@@ -28,14 +28,16 @@ jobs:
       - run: npm run lint
       - run: npm test -- --testTimeout=20000
       - run: npm run build
-      - name: Open the tactical match by default on Pages
+        env:
+          VITE_TELEPORT_BLOCKERS: "1"
+      - name: Open the teleporting Blockers match by default on Pages
         run: |
           node <<'NODE'
           const fs = require('node:fs');
           const file = 'dist/index.html';
           const html = fs.readFileSync(file, 'utf8');
           if (!html.includes('<head>')) throw Error('Missing head in built game');
-          const start = '<script>if(!location.search)history.replaceState(null,"",location.pathname+"?mode=match&preset=tactical"+location.hash)</script>';
+          const start = '<script>if(!location.search)history.replaceState(null,"",location.pathname+"?mode=match&preset=squad&seed=20261221&speed=0.5&blockers=2"+location.hash)</script>';
           fs.writeFileSync(file, html.replace('<head>', '<head>' + start));
           NODE
       - uses: actions/upload-pages-artifact@v4

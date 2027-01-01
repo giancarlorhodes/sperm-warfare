@@ -104,6 +104,54 @@ Sending flank swimmers into the channel does **not** help: the fastest channel s
 
 The same three plays work at every army size: on four test seeds each, a group cutting into the channel wins and the whole army on the far flank loses. With no orders the race is a draw, except at **500 · Battle** with the default seed, where Amber wins on its own (a known crowd asymmetry, not yet fixed; try another seed). Ordering a **single** swimmer is unreliable: it can turn a draw into a loss. This is still one main tactic; specialist swimmers (planned next) are meant to add more.
 
+### Blockers prototype (local development only)
+
+A first playable version of the Blocker specialist exists **only on your own computer**, in the development server. It is not part of the public game, the production build or `npm run preview`, and the address below does nothing there.
+
+```sh
+npm run dev
+```
+
+| Exercise                   | Address                                                              |
+| -------------------------- | -------------------------------------------------------------------- |
+| First exercise (10 a side) | http://localhost:5173/?mode=match&preset=squad&blockers=1            |
+| Main playtest (100 a side) | http://localhost:5173/?mode=match&preset=tactical&blockers=1         |
+| Larger armies              | `preset=skirmish` (200) or `preset=battle` (500), plus `&blockers=1` |
+
+The prototype switches on only with exactly `blockers=1` in a player match (`mode=match`); a "Local prototype" panel appears at the bottom right and the guide gains a Blockers note.
+
+| Key / button      | Action                                                                                                                                                                                                                        |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `B` / **Morph**   | Turn the selected Racers into Blockers. Takes about 1 s; each Blocker costs you a Racer. At most 30% of your army, and 1 Racer must remain. A unit with no room to grow turns back into a Racer                               |
+| `H` / **Hold**    | Hold the selected **finished** Blockers in place for 5 s, then they recharge for 5 s. Racers and units still transforming are skipped (your selection is kept); if nothing can Hold, no order is given and the panel says why |
+| `A` / **Release** | Release orders. Blockers stay Blockers and guard where they stand; Racers rejoin the race                                                                                                                                     |
+| Right-click       | Move or reposition (ends a Hold, which then recharges)                                                                                                                                                                        |
+
+What you see: a **dashed ring** is a Racer transforming (it grows with the swimmer), a **solid hexagon** is a finished Blocker at its real size, an **anchor ring** with four ticks marks a Blocker holding (it shrinks as the Hold runs out), and **green corner brackets** mark selected Blockers. Only Racers can win; Blockers never score. Blockers obstruct swimmers of both armies, and swimmers squeezed for too long are let through. Whether Blockers help is not proven yet: that is what Human Playtest 04 is for.
+
+**Five-minute walkthrough (Human Playtest 04).** In Squad: drag over a few Racers and press `H` (nothing happens: they are Racers); press `B`, then `Space`, and watch the rings become hexagons; pause, press `Ctrl`+`A` and `H`, then `Space` (only the Blockers get anchors); right-click to reposition; press `A`; press `R`. Then play Tactical twice: once racing only, once defending the central channel with held Blockers, and compare. Record the results in the offline form `tests_user_acceptance/Playtest-04-Blockers.html` (open it in a browser and choose **Save completed HTML**).
+
+### Teleporting Blockers prototype (B.1, public beta)
+
+[Play the public beta](https://giancarlorhodes.github.io/sperm-warfare/) with **teleporting Blockers that freeze Amber**. The homepage starts a Squad match at 0.5× speed. Use `?mode=match&preset=tactical` for the original race.
+
+| Exercise                       | Address                                                                           |
+| ------------------------------ | --------------------------------------------------------------------------------- |
+| Human Playtest 04B (10 a side) | http://localhost:5173/?mode=match&preset=squad&seed=20261221&speed=0.5&blockers=2 |
+| Larger armies (later)          | `preset=tactical` (100), plus `&blockers=2`                                       |
+
+| Key / button          | Action                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `B` / **Morph**       | Turn the selected Racers into Blockers (about 1 s when not crowded). They stay where they are and become **Ready** (hexagon with a white ring)               |
+| `Q` / **Ready**       | Aim: select all Ready Blockers. A cyan circle follows the mouse (the field, true size); a red ✕ means not allowed (for example within 415 of the egg)        |
+| Right-click (aiming)  | Teleport **one** Blocker (the one marked ▲) there. Its field freezes every Amber swimmer that enters for 5 s; the field lasts 10 s, then the Blocker is gone |
+| Click a Ready hexagon | Aim with only that Blocker; `Shift`+click adds or removes it                                                                                                 |
+| `Esc` / **Cancel**    | Back to Racer controls (nothing is spent). Clicking or dragging elsewhere, or `Ctrl`+`A`, also returns to Racer controls                                     |
+| `A` / **Resume**      | Selected Racers race on their own again                                                                                                                      |
+| `H`                   | Not used in B.1 (the panel says so)                                                                                                                          |
+
+Rules: only enemy Racers are frozen, never yours. A thawed swimmer is immune for 2 s, a field never catches the same swimmer twice, and overlapping fields never extend a freeze. The field reaches through tissue. Blockers are a lifetime budget (30% of your army per match: 3 in Squad); used ones never come back. When none are left, right-click shows "No Ready Blockers remaining. Press Esc to return to Racer controls." and never moves Racers. While paused, a deploy is queued (dashed circle) and happens when you press `Space`. At 0.5× every real time doubles (a freeze lasts about 10 s, a field about 20 s). Record the results in `tests_user_acceptance/Playtest-04B-Teleporting-Blockers.html`.
+
 ## 4. Controls
 
 | Key     | Mouse                     | Action                                                      |
@@ -118,7 +166,7 @@ The same three plays work at every army size: on four test seeds each, a group c
 | `F`     | **Fullscreen** button     | Toggle fullscreen                                           |
 | `Esc`   | **×** on a panel          | Close Settings, otherwise the guide                         |
 
-`H` does nothing yet: it is reserved for a future Hold order. The match controls are listed in [Playing a match](#3-playing-a-match).
+`H` does nothing yet in the public game: it is reserved for the Hold order, which is available only in the local [Blockers prototype](#blockers-prototype-local-development-only). The match controls are listed in [Playing a match](#3-playing-a-match).
 
 Shortcuts are ignored while you are typing in a settings field, and holding a key down does not repeat its action.
 
@@ -207,5 +255,6 @@ Combine them with `&`, for example `?mode=match&preset=squad&seed=42&speed=0.25`
 - **No combat.** The match is a race to the egg membrane. In the simulation, reaching the egg's orbit is a demonstration, not a victory.
 - **Army sizes.** Only 10, 100, 200 and 500 per army are playable. Larger populations are used internally for regression tests and benchmarks.
 - **One main tactic.** Every army size currently rewards the same move (a group cutting into the central channel). Specialist roles are planned to add choices.
+- **Walking Blockers and Hold remain local.** Their strategic value is unproven, crowded Blockers can fail to grow, and dense Blocker groups can overlap more than ordinary swimmers (a known open item).
 - **Display.** Built for desktop browsers with a keyboard and mouse. Narrow and portrait windows work, but touch controls are not designed yet.
 - **No sound.**

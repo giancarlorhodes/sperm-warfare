@@ -49,6 +49,16 @@ export function isTypingTarget(e: KeyInput): boolean {
   return e.targetEditable === true || (e.targetTag !== undefined && TYPING_TAGS.has(e.targetTag));
 }
 
+/**
+ * True when an unmodified single-key shortcut may fire: not composing, no
+ * Ctrl / Cmd / Alt, not typing in a field, not auto-repeat. The same guards
+ * keyAction applies to its letter shortcuts (used by the development-only
+ * Blockers prototype for B and H).
+ */
+export function plainShortcutAllowed(e: KeyInput): boolean {
+  return !e.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e) && !e.repeat;
+}
+
 export function keyAction(e: KeyInput, mode: KeyMode = 'simulation'): KeyAction | null {
   if (e.isComposing) return null;
   // Ctrl/Cmd+A selects all friendly swimmers in a match (browser select-all elsewhere and while typing).

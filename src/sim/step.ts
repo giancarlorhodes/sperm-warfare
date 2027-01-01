@@ -12,6 +12,11 @@
  * rate. After a competitive result, step() does nothing. The role passes
  * (sim/contacts.ts, sim/roles.ts) do nothing while no unit is a Blocker or
  * morphing.
+ *
+ * Optional extension (development-only Checkpoint B.1 prototype): when an
+ * `ext` is passed, its hooks run at five fixed points of the order above. The
+ * public game never passes one, so without it step() is exactly the order
+ * above (pinned hashes). step.ts imports nothing for it.
  */
 import { processArrivals, updateOrbits } from './arrival';
 import { applyCommands, NO_COMMANDS, type Command } from './commands';
@@ -42,9 +47,30 @@ function onRollback(world: World, i: number): void {
   } else if (o.order[i] === ORDER_NONE) resumeAutonomy(world, i);
 }
 
-export function step(world: World, commands: readonly Command[] = NO_COMMANDS): void {
+/**
+ * Opt-in rule extension (Checkpoint B.1). Hooks run only while the match is
+ * undecided, in this order within the step:
+ * afterCommands (after the core commands, before the prev snapshot) ->
+ * afterSteering (before integration) -> afterContacts (before the order pass)
+ * -> afterOrders (before morph progress) -> beforeTick (before tick++ and the
+ * victory check).
+ */
+export interface StepExtension {
+  afterCommands(world: World): void;
+  afterSteering(world: World): void;
+  afterContacts(world: World): void;
+  afterOrders(world: World): void;
+  beforeTick(world: World): void;
+}
+
+export function step(
+  world: World,
+  commands: readonly Command[] = NO_COMMANDS,
+  ext?: StepExtension,
+): void {
   if (world.match.result !== RESULT_NONE) return;
   if (commands.length > 0) applyCommands(world, commands);
+  ext?.afterCommands(world);
 
   world.prevX.set(world.posX);
   world.prevY.set(world.posY);
@@ -57,11 +83,15 @@ export function step(world: World, commands: readonly Command[] = NO_COMMANDS): 
   rebuildGrid(world);
   computeBlockerInfluence(world);
   computeSteering(world);
+  ext?.afterSteering(world);
   integrate(world);
   resolveContacts(world);
+  ext?.afterContacts(world);
   updateOrders(world);
+  ext?.afterOrders(world);
   updateMorphs(world, onRollback);
   updateEmergency(world);
+  ext?.beforeTick(world);
   if (world.config.rules.arrival === 'demo') {
     updateOrbits(world);
     world.tick++;

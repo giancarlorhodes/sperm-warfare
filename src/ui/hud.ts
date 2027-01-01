@@ -115,6 +115,11 @@ export interface Hud {
   guideRight(): number;
   /** Switches labels, help and controls between simulation and player match. */
   setMode(mode: 'simulation' | 'match'): void;
+  /**
+   * Extra guide content shown above the standard guide text (kept across
+   * setMode), or null to remove it. Used only by development-only tools.
+   */
+  setGuideExtra(node: HTMLElement | null): void;
   /** Match result banner, or null to hide it. */
   showResult(result: ResultView | null): void;
   readonly resultVisible: boolean;
@@ -579,6 +584,7 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
   };
 
   let guideOpener: HTMLElement | null = null;
+  let guideExtra: HTMLElement | null = null;
   // Non-modal: opening never traps focus, and it never touches the pause state.
   function setHelp(visible: boolean, focus = false): void {
     if (visible === helpOpen) return;
@@ -749,10 +755,16 @@ export function createHud(root: HTMLElement, cb: HudCallbacks): Hud {
       setText(guideTitle, match ? 'Guide · Player match' : 'Guide · Simulation');
       nearestCheck.hidden = !match;
       guideBody.innerHTML = match ? MATCH_GUIDE_HTML : HELP_HTML;
+      if (guideExtra) guideBody.prepend(guideExtra);
       bottom.setAttribute('aria-label', match ? 'Match controls' : 'Simulation controls');
       root.classList.toggle('mode-match', match);
       if (!match) result.hidden = true;
       lastPaused = null;
+    },
+    setGuideExtra(node) {
+      guideExtra?.remove();
+      guideExtra = node;
+      if (node) guideBody.prepend(node);
     },
     showResult(r) {
       if (!r) {

@@ -43,6 +43,8 @@ import {
   type World,
 } from './sim';
 import { createHud, type DebugModel, type HudModel, type UiAction } from './ui/hud';
+import type { BlockersPrototype } from './dev/blockers/prototype';
+import type { B1Prototype } from './dev/blockers/b1/prototype';
 
 /**
  * Entry point and demonstration controller (app layer).
@@ -132,7 +134,12 @@ async function main(): Promise<void> {
   const hudEl = document.getElementById('hud');
   if (!gameEl || !hudEl) throw new Error('Missing #game or #hud element in index.html');
 
-  const parsed = parseUrlOptions(location.search);
+  // Pages opts into B.1 only. The legacy Hold prototype stays development-only.
+  const allowTeleport = import.meta.env.DEV || import.meta.env.VITE_TELEPORT_BLOCKERS === '1';
+  const blockersFlags = allowTeleport ? await import('./dev/blockers/flag') : null;
+  const parsed = parseUrlOptions(
+    blockersFlags ? blockersFlags.stripBlockersParam(location.search) : location.search,
+  );
   if (parsed.warnings.length > 0) {
     console.warn(`URL parameters: ${parsed.warnings.join(' ')} Using defaults for those values.`);
   }
@@ -140,6 +147,14 @@ async function main(): Promise<void> {
   /** Simulation (1B.4 demonstration) or player match (Phase 1C.1). Fixed per page load in Checkpoint A. */
   const mode = parsed.options.mode;
   const isMatch = mode === 'match';
+  // Variant: blockers=1 → legacy Checkpoint B; blockers=2 → B.1 (teleporting Blockers).
+  const prototypeFlag = blockersFlags?.prototypeFlag(location.search, mode) ?? null;
+  if (prototypeFlag?.reason) console.info(prototypeFlag.reason);
+  const blockersFlag = blockersFlags?.blockersFlag(location.search, mode) ?? null;
+  /** The prototype instance (null in ordinary matches). */
+  let proto: BlockersPrototype | B1Prototype | null = null;
+  /** The B.1 prototype when active (extra hooks: step extension, pointer, counts). */
+  let b1: B1Prototype | null = null;
   const rules = isMatch ? MATCH_RULES : SIM_RULES;
   const matchConfig = (): ReturnType<typeof buildMatchConfig> =>
     buildMatchConfig(settings.preset, undefined, { rules });
@@ -205,6 +220,8 @@ async function main(): Promise<void> {
   overlay.addChild(selectionLayer.rings, raceLayer.container, orderLayer.container);
   renderer.app.stage.addChild(selectionLayer.screen);
   let queuedCache: { x: number; y: number }[] = [];
+  /** Bottom HUD bar height (CSS px), cached by updateInsets. */
+  let bottomInset = 0;
   let queuedCount = -1;
   const attachVisuals = (): void => {
     slots.arena.addChild(visuals.arena.container);
@@ -234,7 +251,10 @@ async function main(): Promise<void> {
 
   // --------------------------------------------------------- lifecycle
   const syncUrl = (): void => {
-    const url = `${location.pathname}${settingsToSearch(settings, mode)}${location.hash}`;
+    const search = settingsToSearch(settings, mode);
+    const kept =
+      proto && blockersFlags ? blockersFlags.withBlockersParam(search, b1 ? '2' : '1') : search;
+    const url = `${location.pathname}${kept}${location.hash}`;
     if (url !== `${location.pathname}${location.search}${location.hash}`) {
       history.replaceState(null, '', url);
     }
@@ -247,6 +267,7 @@ async function main(): Promise<void> {
     controller.reset();
     input.reset();
     raceFeedback.reset();
+    proto?.reset();
     queuedCount = -1;
     if (isMatch) {
       // Back to the paused briefing at tick 0.
@@ -281,6 +302,7 @@ async function main(): Promise<void> {
     selectionLayer.setSafeArea(safeArea);
     overlay.addChildAt(selectionLayer.rings, 0);
     renderer.app.stage.addChild(selectionLayer.screen);
+    proto?.setWorld(world);
   };
 
   const rebuildQuality = (): void => {
@@ -336,11 +358,14 @@ async function main(): Promise<void> {
         controller.selectAll();
         refreshHud();
         break;
-      case 'resumeAutonomy':
-        controller.resume();
+      case 'resumeAutonomy': {
+        // Resume must run even without a prototype (normal match): never inside ?.().
+        const resumeCmd = controller.resume();
+        proto?.noteResume(resumeCmd);
         queuedCount = -1;
         refreshHud();
         break;
+      }
       case 'restart':
         restart(world.seed);
         break;
@@ -412,7 +437,7 @@ async function main(): Promise<void> {
     for (const team of [TEAM_BLUE, TEAM_RED]) {
       const v = hudModel.teams[team];
       v.population = world.perTeam;
-      v.swimming = swimmingCount(world, team);
+      v.swimming = b1 ? b1.racerCount(world, team) : swimmingCount(world, team);
       v.arrived = arrivedCount(world, team);
     }
     hudModel.elapsed = world.tick / rate;
@@ -482,14 +507,24 @@ async function main(): Promise<void> {
       if (isMatch) {
         if (!matchLife.canTick) break;
         const t0 = performance.now();
-        step(world, controller.commandsForStep());
+        const applied = controller.commandsForStep();
+        b1?.beforeStep();
+        step(world, applied, b1?.stepExtension);
         tickTimes.push(performance.now() - t0);
+        // Tick boundary: the prototype reads each step's command outcomes.
+        proto?.afterStep(applied);
         ticksSinceHud++;
         queuedCount = -1;
         if (world.match.result !== RESULT_NONE) {
           matchLife.end();
           hud.showResult(
-            summarizeResult(world, controller.team, controller.log.length, controller.log.complete),
+            summarizeResult(
+              world,
+              controller.team,
+              controller.log.length,
+              controller.log.complete,
+              b1 ? (w, t) => b1!.racerCount(w, t) : undefined,
+            ),
           );
           refreshHud();
           break;
@@ -536,6 +571,7 @@ async function main(): Promise<void> {
       // team, plus a centroid scan while Move orders are active (at most 3).
       raceFeedback.update(world, controller.team);
       raceLayer.sync(world, raceFeedback, alpha, renderer.camera, settings.showNearest);
+      proto?.sync(alpha, bottomInset);
     }
     renderTimes.push(performance.now() - r0);
 
@@ -545,6 +581,7 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------------------ input
   const onKeyDown = (e: KeyboardEvent): void => {
+    if (proto?.onKey(e)) return;
     const target = e.target instanceof HTMLElement ? e.target : null;
     const action = keyAction(
       {
@@ -591,11 +628,21 @@ async function main(): Promise<void> {
   const onPointerDown = (e: PointerEvent): void => {
     if (!isMatch || blocked()) return;
     const p = local(e);
+    // B.1 targeting consumes right-clicks (deploys) and Ready-hexagon picks
+    // before the Racer input sees them: a consumed press never becomes a Move.
+    if (b1?.onPointerDown(e, p.x, p.y)) {
+      e.preventDefault();
+      return;
+    }
     if (!input.down(e.button, p.x, p.y, e.shiftKey)) return;
     canvas.setPointerCapture(e.pointerId);
     e.preventDefault();
   };
   const onPointerMove = (e: PointerEvent): void => {
+    if (b1) {
+      const h = local(e);
+      b1.onPointerMove(h.x, h.y);
+    }
     if (!input.active) return;
     const p = local(e);
     input.move(p.x, p.y);
@@ -604,10 +651,12 @@ async function main(): Promise<void> {
     if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
     const p = local(e);
     if (!input.up(e.button, p.x, p.y)) return;
+    proto?.noteQueue();
     queuedCount = -1;
     refreshHud();
   };
   const onPointerCancel = (): void => input.cancel();
+  const onPointerLeave = (): void => b1?.onPointerLeave();
   const onContextMenu = (e: MouseEvent): void => {
     if (isMatch) e.preventDefault();
   };
@@ -615,6 +664,7 @@ async function main(): Promise<void> {
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerCancel);
+  canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('lostpointercapture', onPointerCancel);
   canvas.addEventListener('contextmenu', onContextMenu);
   canvas.tabIndex = 0;
@@ -631,6 +681,7 @@ async function main(): Promise<void> {
   // Fit the arena between the HUD bars (they change height on narrow screens).
   function updateInsets(): void {
     const { top, bottom } = hud.insets();
+    bottomInset = bottom;
     // Shift the arena right only if the open guide would otherwise cover it.
     const left = leftInsetFor(renderer.camera, hud.guideRight(), GUIDE.gapPx, top, bottom);
     renderer.setInsets(top, bottom, left);
@@ -648,6 +699,35 @@ async function main(): Promise<void> {
   for (const child of Array.from(hudEl.children)) resizeObserver.observe(child);
   window.addEventListener('resize', updateInsets);
   hud.setMode(mode);
+  if (import.meta.env.DEV && isMatch && blockersFlag?.active) {
+    const { createBlockersPrototype } = await import('./dev/blockers/prototype');
+    proto = createBlockersPrototype({
+      controller,
+      overlay,
+      paused: () => pause.paused,
+      briefing: () => matchLife.phase === 'briefing',
+      displayScale,
+      resume: () => runAction('resumeAutonomy'),
+      settingsOpen: () => hud.settingsOpen,
+      resultVisible: () => hud.resultVisible,
+      setGuideExtra: (node) => hud.setGuideExtra(node),
+    });
+  }
+  if (allowTeleport && isMatch && prototypeFlag?.variant === 'b1') {
+    const { createB1Prototype } = await import('./dev/blockers/b1/prototype');
+    b1 = createB1Prototype({
+      controller,
+      overlay,
+      paused: () => pause.paused,
+      briefing: () => matchLife.phase === 'briefing',
+      displayScale,
+      resume: () => runAction('resumeAutonomy'),
+      settingsOpen: () => hud.settingsOpen,
+      resultVisible: () => hud.resultVisible,
+      setGuideExtra: (node) => hud.setGuideExtra(node),
+    });
+    proto = b1;
+  }
   if (isMatch) {
     hud.setHelpVisible(true);
     setPauseReason('manual', true);
@@ -758,6 +838,7 @@ async function main(): Promise<void> {
     canvas.removeEventListener('pointermove', onPointerMove);
     canvas.removeEventListener('pointerup', onPointerUp);
     canvas.removeEventListener('pointercancel', onPointerCancel);
+    canvas.removeEventListener('pointerleave', onPointerLeave);
     canvas.removeEventListener('lostpointercapture', onPointerCancel);
     canvas.removeEventListener('contextmenu', onContextMenu);
     selectionLayer.destroy();
@@ -766,6 +847,7 @@ async function main(): Promise<void> {
     window.removeEventListener('resize', updateInsets);
     resizeObserver.disconnect();
     renderer.app.ticker.remove(onFrame);
+    proto?.destroy();
     swarm.destroy();
     visuals.destroy();
     renderer.destroy();

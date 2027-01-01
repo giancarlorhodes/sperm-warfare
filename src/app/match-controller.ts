@@ -92,10 +92,13 @@ const NO_ROLE_FEEDBACK: RoleFeedback = {
 
 const projected = new Float64Array(2);
 
-/** Predicted effects of pending commands, per unit (controller scratch). */
-const CLAIM_MORPH = 1;
-const CLAIM_HOLD = 2;
-const CLAIM_COOLDOWN = 4;
+/**
+ * Predicted effects of pending commands, per unit (bit flags). Exported for
+ * read-only consumers of pendingClaims().
+ */
+export const CLAIM_MORPH = 1;
+export const CLAIM_HOLD = 2;
+export const CLAIM_COOLDOWN = 4;
 
 export class MatchController {
   selection: Selection;
@@ -368,11 +371,13 @@ export class MatchController {
     }
   }
 
-  private roleCommand(kind: typeof CMD_MORPH | typeof CMD_HOLD): RoleFeedback {
-    if (!this.accepting || this.selection.count === 0) return NO_ROLE_FEEDBACK;
+  /**
+   * Replays the pending commands for the next tick (seq order) into the claim
+   * mask, from scratch. Returns the specialist slots left after the pending
+   * Morph reservations.
+   */
+  private replayPending(): number {
     const w = this.world;
-    const ids = this.selection.snapshot();
-    // Replay the pending commands (seq order) into the claim mask.
     this.claims.fill(0);
     let slots = blockerSlotsLeft(w, this.team);
     const pending = this.queue.pending;
@@ -383,6 +388,40 @@ export class MatchController {
         slots -= this.predict(cmd.kind, cmd.ids, slots, true);
       } else if (cmd.kind === CMD_MOVE || cmd.kind === CMD_RESUME) this.claimCancel(cmd.ids);
     }
+    return slots;
+  }
+
+  /**
+   * Read-only, queue-aware view of the pending commands: a FRESH replay of the
+   * current queue, copied into the caller's buffer (CLAIM_* bits per unit;
+   * length >= world.capacity). Returns the specialist slots left after pending
+   * Morph reservations. The controller's own scratch is never exposed.
+   */
+  pendingClaims(out: Uint8Array): number {
+    const slots = this.replayPending();
+    out.set(this.claims.subarray(0, Math.min(out.length, this.claims.length)));
+    return slots;
+  }
+
+  /**
+   * Issues a Morph/Hold for exactly `ids` (not the selection), with the same
+   * prediction, queue and confirmation path as morph()/hold(). For callers
+   * that filter the selection first (the player Hold filter); the selection
+   * itself is left unchanged.
+   */
+  issueRoleIds(kind: typeof CMD_MORPH | typeof CMD_HOLD, ids: Int32Array): RoleFeedback {
+    if (!this.accepting || ids.length === 0) return NO_ROLE_FEEDBACK;
+    return this.roleCommandFor(kind, ids);
+  }
+
+  private roleCommand(kind: typeof CMD_MORPH | typeof CMD_HOLD): RoleFeedback {
+    if (!this.accepting || this.selection.count === 0) return NO_ROLE_FEEDBACK;
+    return this.roleCommandFor(kind, this.selection.snapshot());
+  }
+
+  private roleCommandFor(kind: typeof CMD_MORPH | typeof CMD_HOLD, ids: Int32Array): RoleFeedback {
+    const w = this.world;
+    const slots = this.replayPending();
     this.predict(kind, ids, slots, false);
     const n = this.counts;
     const command =

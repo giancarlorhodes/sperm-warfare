@@ -89,6 +89,11 @@ export function summarizeResult(
   playerTeam: number,
   ordersGiven: number,
   logComplete: boolean,
+  /**
+   * Optional counter for the "Swimming" line (development prototypes pass a
+   * Racer count). Default: swimmingCount, so normal matches are unchanged.
+   */
+  swimming: (world: World, team: number) => number = swimmingCount,
 ): ResultView | null {
   const m = world.match;
   if (m.result === RESULT_NONE) return null;
@@ -129,7 +134,7 @@ export function summarizeResult(
   }
   lines.push(`Finish: ${clockText(m.resultTick, rate)} simulated (tick ${m.resultTick}).`);
   lines.push(
-    `Swimming: Cyan ${swimmingCount(world, TEAM_BLUE)} · Amber ${swimmingCount(world, TEAM_RED)} · Orders given ${ordersGiven}${logComplete ? '' : '+'}`,
+    `Swimming: Cyan ${swimming(world, TEAM_BLUE)} · Amber ${swimming(world, TEAM_RED)} · Orders given ${ordersGiven}${logComplete ? '' : '+'}`,
   );
   return { outcome, title, lines };
 }
