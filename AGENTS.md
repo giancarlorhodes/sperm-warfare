@@ -22,6 +22,39 @@ save, commit, push or deploy.
   the human to share its output. Label suggested commands as unexecuted and report pending checks.
 - The primary branch is `main`. Keep secrets, `.env*` files and `.claude/settings.local.json` private.
 
+## Feature branches and release
+
+- Keep `main` stable for the public game. Use `feature/<name>` for major features and
+  experimental redesigns. The Destroyer belongs on `feature/destroyer`.
+- Planning can start before branching. Before implementation, wait for the human to approve
+  the plan and confirm the active feature branch. If branch context is lost, ask again.
+  Never infer the active branch from the folder name or check it yourself.
+- Only the human creates or switches branches, commits, pushes, opens pull requests and
+  merges. Suggest optional checkpoints after a playable prototype, feedback-driven changes
+  and final review. Keep experimental work off `main` and leave Pages deployment rules intact.
+- After human gameplay approval and independent Codex review, the human opens a pull request
+  into `main`. Recommend **Squash and merge** after release checks pass. The human decides
+  when to merge. The existing Pages workflow handles deployment after the merge.
+
+## Playability first and scope control
+
+Build the smallest playable version of the approved mechanic. Let the human try it early
+and assess fun, usability, visual clarity, strategic choices and fairness. A short play
+session is enough unless the human requests a formal review. Preserve deterministic replay,
+simulation correctness, performance and existing gameplay.
+
+Classify findings as a critical correctness blocker, gameplay usability concern, balance
+observation or future enhancement. Block play for crashes, corrupt state, wrong winners or
+other faults that invalidate the playtest. Bring usability and balance questions to the
+player. Keep minor cosmetic issues and speculative improvements on a short deferred list.
+
+**After two unsuccessful corrective iterations on the same gameplay problem, stop.**
+Count each attempted fix evaluated against the same expected behavior, even across sessions.
+Record both attempts, expected and observed results, player impact and the simplest alternative
+in TASKS.md. Mark that task BLOCKED. Get independent Codex review and a human decision to
+simplify, redesign, defer or continue before a third attempt. Never waive a correctness
+blocker or relax a test just to continue. Avoid broad experiments and premature optimization.
+
 ## Commands
 
 The table describes project commands. The human-only Git rule takes precedence over every
@@ -38,7 +71,9 @@ instruction to run a command, including validation and benchmarks.
 | `npm run build:debug`                     | Production build with source maps (`vite build --mode debug`) |
 | `npm run bench`                           | Headless Node simulation benchmark                            |
 
-A change is ready for review only when `npm run lint`, `npm test` and `npm run build` all pass.
+An early local playtest can precede full validation. For release review, require passing
+`npm run lint`, `npm test` and `npm run build` results. Use human-provided output for checks
+that invoke Git. Record pending checks explicitly.
 
 ## Architecture rules
 
