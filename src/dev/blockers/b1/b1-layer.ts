@@ -6,7 +6,7 @@
  * the meaning, colour is secondary:
  * - Ready Blocker (legacy hexagon underneath): bright ring with 4 ticks, slow
  *   pulse; group members get corner brackets, the NEXT one a filled triangle.
- * - Targeting preview: translucent cyan disc + rim at TRUE scale (radius 50
+ * - Targeting preview: translucent cyan disc + rim at TRUE scale (radius 25
  *   world units, never inflated), dots where the field reaches through tissue;
  *   invalid: red rim + diagonal cross.
  * - Queued deploy: dashed circle. Deploy: 0.3 s expanding pulse.

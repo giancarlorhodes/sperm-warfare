@@ -7,7 +7,7 @@
  */
 export const FREEZE_FIELD = {
   /** Field radius in world units (the full circle, also through tissue). */
-  radius: 50,
+  radius: 25,
   /** Active field lifetime from deployment (simulated seconds). */
   lifetimeSeconds: 5,
   /** Each captured enemy Racer is immobilised this long (simulated seconds). */
@@ -17,7 +17,7 @@ export const FREEZE_FIELD = {
   /**
    * Extra egg clearance beyond the Blocker keep-out ring: the field centre
    * must be at least keepOutRadius + radius + this from the egg centre.
-   * 0 gives the approved 315 + 50 = 365 wu (decision D3).
+   * 0 gives the approved 315 + 25 = 340 wu (decision D3).
    */
   eggExtraClearance: 0,
   /** Deploy outcomes kept for player feedback (not read by the rules, not hashed). */

@@ -143,7 +143,7 @@ What you see: a **dashed ring** is a Racer transforming (it grows with the swimm
 | Key / button          | Action                                                                                                                                                        |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `B` / **Morph**       | Turn the selected Racers into Blockers (about 1 s when not crowded). They stay where they are and become **Ready** (hexagon with a white ring)                |
-| `Q` / **Ready**       | Aim: select all Ready Blockers. A cyan circle follows the mouse (the field, true size); a red ✕ means not allowed (for example within 365 of the egg)         |
+| `Q` / **Ready**       | Aim: select all Ready Blockers. A cyan circle follows the mouse (the field, true size); a red ✕ means not allowed (for example within 340 of the egg)         |
 | Right-click (aiming)  | Teleport **one** Blocker (the one marked ▲) there. Its field freezes every Amber swimmer that enters for 2.5 s; the field lasts 5 s, then the Blocker is gone |
 | Click a Ready hexagon | Aim with only that Blocker; `Shift`+click adds or removes it                                                                                                  |
 | `Esc` / **Cancel**    | Back to Racer controls (nothing is spent). Clicking or dragging elsewhere, or `Ctrl`+`A`, also returns to Racer controls                                      |

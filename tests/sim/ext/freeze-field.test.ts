@@ -331,24 +331,24 @@ describe('B.1 freeze fields: deploy', () => {
     expect(r.sys.deployOutcome(TEAM_BLUE, dSpent.seq)).toBe(DEPLOY_REJECT_NOT_READY);
   });
 
-  it('target rules: open water inside the map, egg exclusion 365 inclusive, never moved', () => {
+  it('target rules: open water inside the map, egg exclusion 340 inclusive, never moved', () => {
     const w = createMatch(buildMatchConfig('squad', 'scaled', { rules: MATCH_RULES }), SEED);
-    expect(eggExclusion(w)).toBe(365);
+    expect(eggExclusion(w)).toBe(340);
     const a = w.arena;
     expect(deployTargetReason(w, -5, 100)).toBe(TARGET_OUTSIDE);
     expect(deployTargetReason(w, a.width + 1, 100)).toBe(TARGET_OUTSIDE);
     expect(deployTargetReason(w, a.obstacleX[0], a.obstacleY[0])).toBe(TARGET_TISSUE);
     expect(deployTargetReason(w, NaN, 0)).not.toBe(TARGET_OK);
-    // A direction from the egg whose point at 365 is open water.
+    // A direction from the egg whose point at 340 is open water.
     let found = false;
     for (let k = 0; k < 64 && !found; k++) {
       const dx = Math.cos((k * Math.PI) / 32);
       const dy = Math.sin((k * Math.PI) / 32);
       const ok = (d: number) => isClear(a, a.eggX + dx * d, a.eggY + dy * d, 10);
-      if (!ok(365) || !ok(364)) continue;
+      if (!ok(340) || !ok(339)) continue;
       found = true;
-      expect(deployTargetReason(w, a.eggX + dx * 365.001, a.eggY + dy * 365.001)).toBe(TARGET_OK);
-      expect(deployTargetReason(w, a.eggX + dx * 364.999, a.eggY + dy * 364.999)).toBe(TARGET_EGG);
+      expect(deployTargetReason(w, a.eggX + dx * 340.001, a.eggY + dy * 340.001)).toBe(TARGET_OK);
+      expect(deployTargetReason(w, a.eggX + dx * 339.999, a.eggY + dy * 339.999)).toBe(TARGET_EGG);
     }
     expect(found).toBe(true);
   });

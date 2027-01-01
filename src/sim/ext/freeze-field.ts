@@ -101,7 +101,7 @@ export function fieldTicks(world: World): FieldTicks {
   };
 }
 
-/** Minimum distance from the egg centre to a field centre (D3: keep-out 315 + radius 50 = 365). */
+/** Minimum distance from the egg centre to a field centre (D3: keep-out 315 + radius 25 = 340). */
 export function eggExclusion(world: World): number {
   return keepOutRadius(world) + FREEZE_FIELD.radius + FREEZE_FIELD.eggExtraClearance;
 }

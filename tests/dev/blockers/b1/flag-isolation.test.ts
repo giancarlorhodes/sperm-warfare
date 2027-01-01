@@ -92,9 +92,9 @@ describe('B.1 wording', () => {
   });
 
   it('target reasons say nothing is spent', () => {
-    expect(targetReasonText(TARGET_EGG, 365)).toMatch(/365.*Nothing spent/);
-    expect(targetReasonText(TARGET_TISSUE, 365)).toMatch(/open water.*Nothing spent/);
-    expect(targetReasonText(TARGET_OUTSIDE, 365)).toMatch(/Outside.*Nothing spent/);
+    expect(targetReasonText(TARGET_EGG, 340)).toMatch(/340.*Nothing spent/);
+    expect(targetReasonText(TARGET_TISSUE, 340)).toMatch(/open water.*Nothing spent/);
+    expect(targetReasonText(TARGET_OUTSIDE, 340)).toMatch(/Outside.*Nothing spent/);
   });
 
   it('Morph timing is approximate (no maximum duration claimed, C5)', () => {
