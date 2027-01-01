@@ -22,3 +22,4 @@ Thumbs.db
 
 # Local playtest forms, notes and completed reviews
 /tests_user_acceptance/
+/human_notes.md
