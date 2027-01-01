@@ -1,7 +1,7 @@
 /**
  * Checkpoint B.1 freeze-field extension (src/sim/ext/freeze-field.ts).
  * Seeded and deterministic. Covers the Revision 2 test plan groups A-E:
- * deploy and rejections, exact 150 / 60 / 300 tick windows, frozen-Racer
+ * deploy and rejections, exact 75 / 60 / 150 tick windows, frozen-Racer
  * integrity (C1, including the corrected B6 order-clock check), capture
  * coverage against a brute-force reference (C4), accounting (C2), the Morph
  * lifecycle (C5) and replay.
@@ -268,7 +268,7 @@ describe('B.1 freeze fields: Ready staging (C5)', () => {
 });
 
 describe('B.1 freeze fields: deploy', () => {
-  it('teleports with prev = pos, opens a 300-step window, then the Blocker dies (no refund)', () => {
+  it('teleports with prev = pos, opens a 150-step window, then the Blocker dies (no refund)', () => {
     const r = rig('squad');
     const [i] = makeReady(r, TEAM_BLUE, 1);
     const [x, y] = validNear(r.world, 2000, 700);
@@ -282,11 +282,11 @@ describe('B.1 freeze fields: deploy', () => {
     expect(r.sys.deployStatus(i)).toBe(DEPLOY_ACTIVE);
     const v = r.sys.fieldView(0, view());
     expect(v.start).toBe(t);
-    expect(v.end).toBe(t + 300);
+    expect(v.end).toBe(t + 150);
     const slots = r.world.roles.blockers[TEAM_BLUE];
-    // Alive through the step with index t+298; dies in step t+299.
-    r.tick(298);
-    expect(r.world.tick).toBe(t + 299);
+    // Alive through the step with index t+148; dies in step t+149.
+    r.tick(148);
+    expect(r.world.tick).toBe(t + 149);
     expect(r.world.alive[i]).toBe(1);
     r.tick();
     expect(r.world.alive[i]).toBe(0);
@@ -324,31 +324,31 @@ describe('B.1 freeze fields: deploy', () => {
     r.tick();
     expect(r.sys.deployOutcome(TEAM_BLUE, dMorph.seq)).toBe(DEPLOY_REJECT_NOT_READY);
     // Spent unit.
-    r.tick(300);
+    r.tick(150);
     expect(r.world.alive[i]).toBe(0);
     const dSpent = r.deploy(TEAM_BLUE, i, x, y);
     r.tick();
     expect(r.sys.deployOutcome(TEAM_BLUE, dSpent.seq)).toBe(DEPLOY_REJECT_NOT_READY);
   });
 
-  it('target rules: open water inside the map, egg exclusion 415 inclusive, never moved', () => {
+  it('target rules: open water inside the map, egg exclusion 365 inclusive, never moved', () => {
     const w = createMatch(buildMatchConfig('squad', 'scaled', { rules: MATCH_RULES }), SEED);
-    expect(eggExclusion(w)).toBe(415);
+    expect(eggExclusion(w)).toBe(365);
     const a = w.arena;
     expect(deployTargetReason(w, -5, 100)).toBe(TARGET_OUTSIDE);
     expect(deployTargetReason(w, a.width + 1, 100)).toBe(TARGET_OUTSIDE);
     expect(deployTargetReason(w, a.obstacleX[0], a.obstacleY[0])).toBe(TARGET_TISSUE);
     expect(deployTargetReason(w, NaN, 0)).not.toBe(TARGET_OK);
-    // A direction from the egg whose point at 415 is open water.
+    // A direction from the egg whose point at 365 is open water.
     let found = false;
     for (let k = 0; k < 64 && !found; k++) {
       const dx = Math.cos((k * Math.PI) / 32);
       const dy = Math.sin((k * Math.PI) / 32);
       const ok = (d: number) => isClear(a, a.eggX + dx * d, a.eggY + dy * d, 10);
-      if (!ok(415) || !ok(414)) continue;
+      if (!ok(365) || !ok(364)) continue;
       found = true;
-      expect(deployTargetReason(w, a.eggX + dx * 415.001, a.eggY + dy * 415.001)).toBe(TARGET_OK);
-      expect(deployTargetReason(w, a.eggX + dx * 414.999, a.eggY + dy * 414.999)).toBe(TARGET_EGG);
+      expect(deployTargetReason(w, a.eggX + dx * 365.001, a.eggY + dy * 365.001)).toBe(TARGET_OK);
+      expect(deployTargetReason(w, a.eggX + dx * 364.999, a.eggY + dy * 364.999)).toBe(TARGET_EGG);
     }
     expect(found).toBe(true);
   });
@@ -383,14 +383,14 @@ function captureAhead(
 }
 
 describe('B.1 freeze fields: frozen Racer integrity (C1)', () => {
-  it('capture during movement: fixed for exactly 150 steps, thaws from rest with no snap', () => {
+  it('capture during movement: fixed for exactly 75 steps, thaws from rest with no snap', () => {
     const { r, j, s } = captureAhead();
     expect(r.world.tick).toBe(s + 1);
     const x = r.world.posX[j];
     const y = r.world.posY[j];
     const hx = r.world.headX[j];
     const wp = r.world.waypoint[j];
-    for (let k = 0; k < 150; k++) {
+    for (let k = 0; k < 75; k++) {
       expect(r.sys.isFrozen(j, r.world.tick)).toBe(true);
       r.tick();
       expect(r.world.posX[j]).toBe(x);
@@ -399,7 +399,7 @@ describe('B.1 freeze fields: frozen Racer integrity (C1)', () => {
       expect(r.world.speed[j]).toBe(0);
       expect(r.world.waypoint[j]).toBe(wp);
     }
-    expect(r.world.tick).toBe(s + 151);
+    expect(r.world.tick).toBe(s + 76);
     expect(r.sys.isFrozen(j, r.world.tick)).toBe(false);
     r.tick();
     const accelStep = r.world.config.racer.accel / r.world.config.sim.tickRate;
@@ -434,10 +434,10 @@ describe('B.1 freeze fields: frozen Racer integrity (C1)', () => {
     const ref0 = o.progressRef[j];
     const outcomes0 = Array.from(o.outcomes);
     const t0 = r.world.tick;
-    r.tick(150);
-    // world.tick and orderTick both advance by exactly 150: effective age unchanged.
-    expect(r.world.tick - t0).toBe(150);
-    expect(o.orderTick[j] - ot0).toBe(150);
+    r.tick(75);
+    // world.tick and orderTick both advance by exactly 75: effective age unchanged.
+    expect(r.world.tick - t0).toBe(75);
+    expect(o.orderTick[j] - ot0).toBe(75);
     expect(r.world.tick - o.orderTick[j] + 1).toBe(age0);
     expect(o.stuckStrikes[j]).toBe(strikes0);
     expect(o.progressRef[j]).toBe(ref0);
@@ -474,7 +474,7 @@ describe('B.1 freeze fields: frozen Racer integrity (C1)', () => {
     const everFrozen = new Set<number>();
     const w = r.world;
     const rr = w.config.racer.radius;
-    for (let k = 0; k < 300 && w.match.result === RESULT_NONE; k++) {
+    for (let k = 0; k < 150 && w.match.result === RESULT_NONE; k++) {
       const stepIndex = w.tick;
       const wasFrozen = new Set(frozenIds(r));
       r.tick();
@@ -484,7 +484,7 @@ describe('B.1 freeze fields: frozen Racer integrity (C1)', () => {
         if (w.state[i] !== STATE_SWIMMING) continue;
         expect(isClear(w.arena, w.posX[i], w.posY[i], rr - 1e-3), `clear ${i}`).toBe(true);
         const nowFrozen = r.sys.isFrozen(i, w.tick);
-        const newly = nowFrozen && !wasFrozen.has(i) && r.sys.frozenLeft(i, w.tick) === 150;
+        const newly = nowFrozen && !wasFrozen.has(i) && r.sys.frozenLeft(i, w.tick) === 75;
         const touched =
           segmentTouchesCircle(w.prevX[i], w.prevY[i], w.posX[i], w.posY[i], cx, cy, R) ||
           Math.hypot(w.posX[i] - v.x, w.posY[i] - v.y) <= R;
@@ -537,19 +537,19 @@ describe('B.1 freeze fields: frozen Racer integrity (C1)', () => {
       if (r.sys.isFrozen(j, r.world.tick)) s = t;
     }
     expect(s).toBeGreaterThanOrEqual(0);
-    expect(r.sys.frozenLeft(j, r.world.tick)).toBe(150);
+    expect(r.sys.frozenLeft(j, r.world.tick)).toBe(75);
     const v0 = r.sys.fieldView(0, view());
     const v1 = r.sys.fieldView(1, view());
     expect(v0.captures).toBeGreaterThanOrEqual(1);
     // Units captured: each exactly once across both fields.
     expect(v0.captures + v1.captures).toBe(r.sys.uniqueCaught(TEAM_RED));
-    // Still inside both fields: thaw at s+151, immune until s+211, then the
+    // Still inside both fields: thaw at s+76, immune until s+136, then the
     // OTHER field (which never caught it) may capture it once.
-    r.tick(150);
+    r.tick(75);
     expect(r.sys.isFrozen(j, r.world.tick)).toBe(false);
   });
 
-  it('immunity boundary: 60 steps after thaw no field captures; exactly at s+211 another field can', () => {
+  it('immunity boundary: 60 steps after thaw no field captures; exactly at s+136 another field can', () => {
     // Keep the Racer inside by freezing it in an overlapping pair and deploying
     // a third field so that it is inside when immunity ends.
     const r = rig('squad');
@@ -564,16 +564,16 @@ describe('B.1 freeze fields: frozen Racer integrity (C1)', () => {
       r.tick();
       if (r.sys.isFrozen(j, r.world.tick)) s = t;
     }
-    r.tick(150); // thaw at s+151
-    expect(r.world.tick).toBe(s + 151);
+    r.tick(75); // thaw at s+76
+    expect(r.world.tick).toBe(s + 76);
     // Second field exactly on the thawed Racer: it may not capture during immunity.
     r.deploy(TEAM_BLUE, b1, ...validNear(r.world, r.world.posX[j], r.world.posY[j]));
     for (let k = 0; k < 60; k++) {
       r.tick();
       expect(r.sys.isFrozen(j, r.world.tick), `step ${r.world.tick - 1}`).toBe(false);
     }
-    expect(r.world.tick).toBe(s + 211);
-    // From step s+211 it is capturable again (if still inside the second field).
+    expect(r.world.tick).toBe(s + 136);
+    // From step s+136 it is capturable again (if still inside the second field).
     const v1 = r.sys.fieldView(1, view());
     const inside =
       Math.hypot(r.world.posX[j] - v1.x, r.world.posY[j] - v1.y) <= FREEZE_FIELD.radius;
@@ -583,7 +583,7 @@ describe('B.1 freeze fields: frozen Racer integrity (C1)', () => {
     expect(r.sys.fieldView(0, view()).captures).toBeGreaterThanOrEqual(1);
   });
 
-  it('capture at the final field step lasts its full 150 steps after the field expires', () => {
+  it('capture at the final field step lasts its full 75 steps after the field expires', () => {
     // Baseline without a deploy: the FIRST Amber Racer to touch a circle far
     // along the leader's route enters at sEnter. Nothing is frozen before that
     // in the replay (and Ready Blockers are non-solid), so its path is the same.
@@ -614,33 +614,33 @@ describe('B.1 freeze fields: frozen Racer integrity (C1)', () => {
         }
       }
     }
-    expect(sEnter - readyTick).toBeGreaterThan(300);
+    expect(sEnter - readyTick).toBeGreaterThan(150);
     const r = rig('squad');
     const [b] = makeReady(r, TEAM_BLUE, 1);
     expect(b).toBe(bb);
-    r.tick(sEnter - 299 - r.world.tick);
-    expect(r.world.tick).toBe(sEnter - 299);
+    r.tick(sEnter - 149 - r.world.tick);
+    expect(r.world.tick).toBe(sEnter - 149);
     r.deploy(TEAM_BLUE, b, cx, cy);
-    r.tick(299);
+    r.tick(149);
     expect(r.world.tick).toBe(sEnter);
     expect(r.sys.uniqueCaught(TEAM_RED)).toBe(0);
     r.tick(); // the last window step: capture, then expiry
     expect(r.world.alive[b]).toBe(0);
     expect(r.sys.isFrozen(j, r.world.tick)).toBe(true);
-    expect(r.sys.frozenLeft(j, r.world.tick)).toBe(150);
-    // The per-unit timer outlives the field: fixed, counting down 150 -> 0
+    expect(r.sys.frozenLeft(j, r.world.tick)).toBe(75);
+    // The per-unit timer outlives the field: fixed, counting down 75 -> 0
     // (checked step by step until thaw, or until the untouched Cyan leader
     // wins the short Squad race first).
     const x = r.world.posX[j];
     let k = 0;
-    for (; k < 150 && r.world.match.result === RESULT_NONE; k++) {
-      expect(r.sys.frozenLeft(j, r.world.tick)).toBe(150 - k);
+    for (; k < 75 && r.world.match.result === RESULT_NONE; k++) {
+      expect(r.sys.frozenLeft(j, r.world.tick)).toBe(75 - k);
       r.tick();
       expect(r.world.posX[j]).toBe(x);
     }
     expect(k).toBeGreaterThan(10);
     if (r.world.match.result === RESULT_NONE) {
-      expect(r.world.tick).toBe(sEnter + 151);
+      expect(r.world.tick).toBe(sEnter + 76);
       expect(r.sys.isFrozen(j, r.world.tick)).toBe(false);
     } else {
       expect(r.world.match.contactUnit[TEAM_RED]).not.toBe(j);
@@ -660,7 +660,7 @@ describe('B.1 freeze fields: frozen Racer integrity (C1)', () => {
       if (r.sys.isFrozen(j, r.world.tick)) s = t;
     }
     expect(s).toBeGreaterThanOrEqual(0);
-    expect(r.sys.frozenLeft(j, r.world.tick)).toBe(150);
+    expect(r.sys.frozenLeft(j, r.world.tick)).toBe(75);
     for (let i = 0; i < r.world.capacity; i++) {
       if (r.world.team[i] === TEAM_RED) expect(r.sys.isFrozen(i, r.world.tick)).toBe(false);
     }
@@ -668,9 +668,9 @@ describe('B.1 freeze fields: frozen Racer integrity (C1)', () => {
     expect(r.sys.uniqueCaught(TEAM_RED)).toBe(0);
   });
 
-  it('no victory while frozen and no unit frozen 150 steps after the last field expires', () => {
+  it('no victory while frozen and no unit frozen 75 steps after the last field expires', () => {
     const { r } = captureAhead('tactical', 20);
-    for (let k = 0; k < 300 + 151; k++) {
+    for (let k = 0; k < 150 + 76; k++) {
       const frozen = frozenIds(r);
       r.tick();
       const m = r.world.match;
@@ -708,7 +708,7 @@ describe('B.1 freeze fields: army accounting (C2)', () => {
     ]);
     expect(a.cap).toBe(3);
     expect(a.slotsLeft).toBe(0);
-    r.tick(300);
+    r.tick(150);
     a = r.sys.accounting(r.world, TEAM_BLUE, emptyAccounting());
     expect([a.racers, a.transforming, a.ready, a.active, a.spent]).toEqual([7, 0, 2, 0, 1]);
     expect(a.slotsLeft).toBe(0);

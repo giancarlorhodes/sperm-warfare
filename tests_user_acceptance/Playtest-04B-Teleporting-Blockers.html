@@ -249,14 +249,14 @@
         <li>
           Press <kbd>Q</kbd>. Move the mouse near the egg: a red ✕ — right-click there and check
           that nothing is spent. Then aim ahead of Amber and right-click once: one Blocker teleports
-          and its field freezes Amber swimmers that enter (snowflakes) for 5 s.
+          and its field freezes Amber swimmers that enter (snowflakes) for 2.5 s.
         </li>
         <li>
-          Watch a freeze end (about 10 real seconds at 0.5×). Deploy a later Blocker ahead of the
+          Watch a freeze end (about 5 real seconds at 0.5×). Deploy a later Blocker ahead of the
           Amber leader (a rescue). If you can, overlap two fields: a freeze is never extended.
         </li>
         <li>
-          Watch a field expire (about 20 real seconds at 0.5×). Press <kbd>Q</kbd> and right-click
+          Watch a field expire (about 10 real seconds at 0.5×). Press <kbd>Q</kbd> and right-click
           again: the EXHAUSTED message appears, no Racer moves and nothing is reused.
           <kbd>Esc</kbd> returns to Racer control.
         </li>
@@ -294,7 +294,7 @@
         <label for="revision">Prototype revision</label>
         <label for="rules">Radius / lifetime / freeze / immunity</label>
         <input id="revision" data-meta="revision" value="B.1-r2" autocomplete="off" />
-        <input id="rules" data-meta="rules" value="100 wu / 10 s / 5 s / 2 s" autocomplete="off" />
+        <input id="rules" data-meta="rules" value="50 wu / 5 s / 2.5 s / 2 s" autocomplete="off" />
         <label for="population">Population per army</label>
         <label for="speed">Playback speed</label>
         <select id="population" data-meta="population">
@@ -415,12 +415,12 @@
       </div>
       <div class="grade">
         <label for="g12">13. Thaw</label>
-        <span class="q">Did frozen swimmers restart smoothly after about 5 s (no jump)?</span>
+        <span class="q">Did frozen swimmers restart smoothly after about 2.5 s (no jump)?</span>
         <select id="g12" data-grade="12"></select>
       </div>
       <div class="grade">
         <label for="g13">14. Field expiration</label>
-        <span class="q">Did the field end after about 10 s and the Blocker disappear (spent)?</span>
+        <span class="q">Did the field end after about 5 s and the Blocker disappear (spent)?</span>
         <select id="g13" data-grade="13"></select>
       </div>
       <p class="scale group">Strategic usefulness (15–17)</p>
@@ -617,8 +617,8 @@
           <option value="unsure">Unsure</option>
           <option value="unknown">Unknown</option>
         </select>
-        <label for="tuneRadius">Field radius (100)</label>
-        <label for="tuneFreeze">Freeze duration (5 s)</label>
+        <label for="tuneRadius">Field radius (50)</label>
+        <label for="tuneFreeze">Freeze duration (2.5 s)</label>
         <select id="tuneRadius" data-meta="tuneRadius">
           <option value="">Choose…</option>
           <option value="small">Too small / short</option>
@@ -633,7 +633,7 @@
           <option value="large">Too large / long</option>
           <option value="unknown">Unknown</option>
         </select>
-        <label for="tuneLifetime">Field lifetime (10 s)</label>
+        <label for="tuneLifetime">Field lifetime (5 s)</label>
         <span></span>
         <select id="tuneLifetime" data-meta="tuneLifetime">
           <option value="">Choose…</option>
@@ -845,7 +845,7 @@
           build: '2a49e23',
           sourceState: 'uncommitted',
           revision: 'B.1-r2',
-          rules: '100 wu / 10 s / 5 s / 2 s',
+          rules: '50 wu / 5 s / 2.5 s / 2 s',
           population: '10',
           speed: '0.5',
           seed: '20261221',

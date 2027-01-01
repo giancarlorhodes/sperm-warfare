@@ -391,9 +391,9 @@ A.1.4 diagnosed the open Blocker issues with observation only (no simulation cha
   - `step(world, commands, ext?)` takes an optional `StepExtension` with five hooks (after commands, after steering, after contacts, after orders, before `tick++`). Without it `step()` is unchanged (pins, G1–G3).
   - The rules live in `src/sim/ext/freeze-field.ts` (pure simulation code, preallocated, hashable). It is imported only by `src/dev/blockers/b1/` and tests and is not exported from `src/sim/index.ts`.
   - A completed Blocker is set to state `STAGED` (3) in the same step: non-solid and skipped by every physics pass. Move / Hold / Resume reject it (`OUTCOME_INVALID`).
-  - A deploy command teleports it (before the prev snapshot) and opens a freeze field (radius 100, 10 s). The field reaches through tissue (prototype decision D4) and needs open water at least 415 wu from the egg.
+  - A deploy command teleports it (before the prev snapshot) and opens a freeze field (radius 50, 5 s). The field reaches through tissue (prototype decision D4) and needs open water at least 365 wu from the egg.
   - The Blocker is then spent (`alive = 0`, no refund: the cap is a lifetime budget).
-  - An enemy Racer that touches a field (endpoint or swept segment, fresh grid, measured displacement bound) is frozen for exactly 150 steps. It is held bit-exactly, and its order clock is paused by masking it around `updateOrders`. It is then immune for 60 steps, and each field catches a given Racer once.
+  - An enemy Racer that touches a field (endpoint or swept segment, fresh grid, measured displacement bound) is frozen for exactly 75 steps. It is held bit-exactly, and its order clock is paused by masking it around `updateOrders`. It is then immune for 60 steps, and each field catches a given Racer once.
 
 #### Specialist roles: minimum architecture (assessment, 1C.1A.3–5; the Blocker part is superseded by the section above)
 

@@ -140,17 +140,17 @@ What you see: a **dashed ring** is a Racer transforming (it grows with the swimm
 | Human Playtest 04B (10 a side) | http://localhost:5173/?mode=match&preset=squad&seed=20261221&speed=0.5&blockers=2 |
 | Larger armies (later)          | `preset=tactical` (100), plus `&blockers=2`                                       |
 
-| Key / button          | Action                                                                                                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `B` / **Morph**       | Turn the selected Racers into Blockers (about 1 s when not crowded). They stay where they are and become **Ready** (hexagon with a white ring)               |
-| `Q` / **Ready**       | Aim: select all Ready Blockers. A cyan circle follows the mouse (the field, true size); a red ✕ means not allowed (for example within 415 of the egg)        |
-| Right-click (aiming)  | Teleport **one** Blocker (the one marked ▲) there. Its field freezes every Amber swimmer that enters for 5 s; the field lasts 10 s, then the Blocker is gone |
-| Click a Ready hexagon | Aim with only that Blocker; `Shift`+click adds or removes it                                                                                                 |
-| `Esc` / **Cancel**    | Back to Racer controls (nothing is spent). Clicking or dragging elsewhere, or `Ctrl`+`A`, also returns to Racer controls                                     |
-| `A` / **Resume**      | Selected Racers race on their own again                                                                                                                      |
-| `H`                   | Not used in B.1 (the panel says so)                                                                                                                          |
+| Key / button          | Action                                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `B` / **Morph**       | Turn the selected Racers into Blockers (about 1 s when not crowded). They stay where they are and become **Ready** (hexagon with a white ring)                |
+| `Q` / **Ready**       | Aim: select all Ready Blockers. A cyan circle follows the mouse (the field, true size); a red ✕ means not allowed (for example within 365 of the egg)         |
+| Right-click (aiming)  | Teleport **one** Blocker (the one marked ▲) there. Its field freezes every Amber swimmer that enters for 2.5 s; the field lasts 5 s, then the Blocker is gone |
+| Click a Ready hexagon | Aim with only that Blocker; `Shift`+click adds or removes it                                                                                                  |
+| `Esc` / **Cancel**    | Back to Racer controls (nothing is spent). Clicking or dragging elsewhere, or `Ctrl`+`A`, also returns to Racer controls                                      |
+| `A` / **Resume**      | Selected Racers race on their own again                                                                                                                       |
+| `H`                   | Not used in B.1 (the panel says so)                                                                                                                           |
 
-Rules: only enemy Racers are frozen, never yours. A thawed swimmer is immune for 2 s, a field never catches the same swimmer twice, and overlapping fields never extend a freeze. The field reaches through tissue. Blockers are a lifetime budget (30% of your army per match: 3 in Squad); used ones never come back. When none are left, right-click shows "No Ready Blockers remaining. Press Esc to return to Racer controls." and never moves Racers. While paused, a deploy is queued (dashed circle) and happens when you press `Space`. At 0.5× every real time doubles (a freeze lasts about 10 s, a field about 20 s). Record the results in `tests_user_acceptance/Playtest-04B-Teleporting-Blockers.html`.
+Rules: only enemy Racers are frozen, never yours. A thawed swimmer is immune for 2 s, a field never catches the same swimmer twice, and overlapping fields never extend a freeze. The field reaches through tissue. Blockers are a lifetime budget (30% of your army per match: 3 in Squad); used ones never come back. When none are left, right-click shows "No Ready Blockers remaining. Press Esc to return to Racer controls." and never moves Racers. While paused, a deploy is queued (dashed circle) and happens when you press `Space`. At 0.5× every real time doubles (a freeze lasts about 5 s, a field about 10 s). Record the results in `tests_user_acceptance/Playtest-04B-Teleporting-Blockers.html`.
 
 ## 4. Controls
 
